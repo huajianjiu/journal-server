@@ -39,8 +39,8 @@ journal:
 aliyun:
   sms:
     # 阿里云号码认证服务·短信认证：个人实名即可，无需企业资质
-    access-key-id: aliyunSmsAccessKeyId
-    access-key-secret: aliyunSmsAccessKeySecret
-    sign-name: aliyunSmsSignName
+    access-key-id: "aliyunSmsAccessKeyId"
+    access-key-secret: "aliyunSmsAccessKeySecret"
+    sign-name: "恒创联众"
     template-code: "100001"
     template-param: '{"code":"##code##"}'

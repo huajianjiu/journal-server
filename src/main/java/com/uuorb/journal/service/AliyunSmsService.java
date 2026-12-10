@@ -6,6 +6,7 @@ import com.aliyun.dypnsapi20170525.models.CheckSmsVerifyCodeRequest;
 import com.aliyun.dypnsapi20170525.models.CheckSmsVerifyCodeResponse;
 import com.aliyun.dypnsapi20170525.models.SendSmsVerifyCodeRequest;
 import com.aliyun.dypnsapi20170525.models.SendSmsVerifyCodeResponse;
+import com.aliyun.tea.TeaException;
 import com.aliyun.teaopenapi.models.Config;
 import com.uuorb.journal.config.AliyunSmsConfig;
 import jakarta.annotation.Resource;
@@ -79,6 +80,12 @@ public class AliyunSmsService implements SmsService {
                 response.getBody().getModel() == null ? null : response.getBody().getModel().getBizId());
         } catch (IllegalStateException e) {
             throw e;
+        } catch (TeaException e) {
+            // 常见：isv.AMOUNT_NOT_ENOUGH 余额不足、FUNCTION_NOT_OPENED 未开通、
+            // MOBILE_NUMBER_ILLEGAL 号码非法、FREQUENCY_FAIL 频控
+            log.error("阿里云短信发送失败: phone={}, statusCode={}, code={}, message={}",
+                phone, e.getStatusCode(), e.getCode(), e.getMessage());
+            throw new IllegalStateException("短信发送失败: " + e.getMessage(), e);
         } catch (Exception e) {
             log.error("阿里云短信发送异常: phone={}", phone, e);
             throw new IllegalStateException("短信发送失败", e);
@@ -102,6 +109,17 @@ public class AliyunSmsService implements SmsService {
                     response.getBody().getCode());
             }
             return pass;
+        } catch (TeaException e) {
+            // 阿里云在「验证码错误/过期/压根没发过」时返回 HTTP 400 并抛 TeaException，
+            // 这是正常的业务分支，不该当成系统故障打 ERROR 堆栈。
+            if (Integer.valueOf(400).equals(e.getStatusCode())) {
+                log.info("验证码校验未通过: phone={}, message={}", phone, e.getMessage());
+            } else {
+                // 非 400：AK 无效、服务未开通、余额不足等，属于配置/账户问题
+                log.error("阿里云短信校验失败: phone={}, statusCode={}, code={}, message={}",
+                    phone, e.getStatusCode(), e.getCode(), e.getMessage());
+            }
+            return false;
         } catch (Exception e) {
             log.error("阿里云短信校验异常: phone={}", phone, e);
             return false;
