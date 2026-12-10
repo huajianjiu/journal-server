@@ -9,8 +9,6 @@ import java.util.List;
 
 public interface AiService {
 
-    final String KIMI_MODEL = "moonshot-v1-8k";
-
     Expense formatExpense(String naturalSentence);
 
     String praise(String sentence);

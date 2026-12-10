@@ -1,4 +1,4 @@
-package com.uuorb.journal.model.kimi;
+package com.uuorb.journal.model.llm;
 
 public enum RoleEnum {
     system,

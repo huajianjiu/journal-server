@@ -15,7 +15,7 @@
 | 持久化 | MySQL 8 + MyBatis（XML mapper）+ PageHelper 2.1.0 |
 | 缓存 | Redis（`spring.data.redis`，**database 3**） |
 | 鉴权 | JWT（jjwt 0.9.1，HS256） |
-| 外部服务 | 腾讯云 SMS / COS、Moonshot Kimi、Coze、微信开放平台、Apple 登录 |
+| 外部服务 | 腾讯云 SMS / COS、DeepSeek（大模型 + TTS）、微信开放平台、Apple 登录 |
 | 工具 | Lombok、Hutool、Fastjson2、okhttp3、Jieba、EasyExcel |
 
 ## 常用命令
@@ -49,7 +49,9 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
    - `user_log`（`user_id`、`create_time`、`duration`、`http_method`、`params`、`function_name`、`url`、`ip`）
    - `system_config`（含 `user_id = 'system'` 一批配置行）
    列名以 `mapper/*.xml` 与 `model/` 为准，数据库使用下划线命名。
-3. **`application-test.yml` 全是占位符**（`jdbc:mysql://[url:port]/journal`、`username`、`password`、`secretKey`、`kimiKey`、`cozeToken`、`appleKey`、腾讯云/微信 key）。至少要改数据源与 `jwt.secretKey` 才能登录、记一笔账。**不要把真实密钥提交进仓库**，用环境变量或本地未跟踪的 profile 覆盖。
+3. **`application-test.yml` 全是占位符**（`jdbc:mysql://[url:port]/journal`、`username`、`password`、`secretKey`、`deepseekKey`、`appleKey`、腾讯云/微信 key）。至少要改数据源与 `jwt.secretKey` 才能登录、记一笔账。
+4. **本地真实配置放 `config/application-local.yml`**（仓库根目录，已被 `.gitignore` 忽略）。`application.yml` 里 `spring.profiles.active: test,local`，Spring Boot 会自动加载 `file:./config/application-local.yml` 并覆盖 `application-test.yml` 的占位符 —— **不需要任何环境变量**，`mvn spring-boot:run` 直接就能跑。该目录不存在时（CI/生产）自动忽略。
+   **不要把真实密钥写进 `application.yml` / `application-test.yml`**：这两个文件被 git 跟踪，且本仓库是公开的，key 一提交就永久留在 history 里。
 
 ## 配置键
 
@@ -58,8 +60,8 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 | `spring.datasource.*` | MySQL 连接（库名 `journal`，`Asia/Shanghai`） | 所有查库接口 500 |
 | `spring.data.redis.*` | Redis，默认 `127.0.0.1:6379`，db 3 | 短信验证码登录、登录限流失效 |
 | `jwt.secretKey` / `jwt.*ExpireTime` / `jwt.issuer` | 签发/校验 token | 无法登录 |
-| `kimi.key` | Kimi（Moonshot）自然语言记账 | `/ai/**` 相关接口失败 |
-| `coze.token` | Coze 对话/流式回复 | 部分 AI 接口失败 |
+| `deepseek.key` | DeepSeek 自然语言记账、夸夸、问候、TTS | `/ai/**` 相关接口失败 |
+| `deepseek.base-url` / `deepseek.model` | DeepSeek 端点与模型，默认 `deepseek-flash` | 用了不存在的模型名会 404 |
 | `tencent.sms.*` | 登录短信下发 | 收不到验证码 |
 | `tencent.cloud.*` | COS 头像上传临时凭证 | 头像上传失败 |
 | `wechat.open.*` | 微信登录 | 微信登录失败 |
@@ -71,7 +73,7 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 - **鉴权头是裸 JWT**：`Authorization: <token>`，不是 `Bearer <token>`（见 `interceptor/AuthInterceptor`）。
 - 方法上标注 `@Authorization` 才校验 token；`@Admin` 校验管理员角色；`@UserId String userId` 由 `UserIdResolver` 从 token 注入用户 ID。未标注的接口公开。
 - 登录：`POST /user/login`（telephone + code，code 存在 Redis）、`/user/login/wechat`、`/user/login/apple`；发码 `POST /user/login/smsCode`。
-- 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/TTS/图）、`/tencent/cos/credential`（上传凭证）、`/system/config/all`。
+- 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/问候/TTS，**生图暂未接入**，`/ai/image` 返回 805）、`/tencent/cos/credential`（上传凭证）、`/system/config/all`。
 
 ## 代码结构
 
@@ -79,7 +81,7 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 src/main/java/com/uuorb/journal/
 ├── JournalApplication.java     启动类
 ├── controller/                 按资源分包的 REST 接口（含 query/vo 子包）
-├── service/                    业务逻辑（AiService 接口有 kimi、coze 两个实现，按名字注入）
+├── service/                    业务逻辑（AiService 接口当前只有 deepseek 一个实现，按名字注入）
 ├── mapper/                     MyBatis Mapper 接口
 ├── model/                      实体与 DTO
 ├── annotation/                 @Authorization @Admin @Log @UserId
@@ -111,6 +113,8 @@ src/main/resources/
 - **Hikari 懒连接**：MySQL 没起来时应用**照样启动成功**，只有访问接口才会 500 —— 不要用"启动成功"判断环境就绪。
 - **`SMSUtil` 必须注册为 Spring bean**：它被 `UserController` 用 `@Autowired` 注入，历史上缺 `@Component` 导致启动报 `No qualifying bean of type 'com.uuorb.journal.util.SMSUtil'`（已在本次提交修复）。新增工具类若被注入，务必加 `@Component` 或 `@Bean`。
 - Redis 只用 db 3，且仅用于短信验证码与限流；`RedisConfig` 开了 `@EnableCaching`，序列化用 Jackson 且开启 default typing，改缓存对象时注意类结构兼容。
+- **DeepSeek 接入有三个必踩的坑**：① 鉴权头必须带 `Bearer ` 前缀（Kimi 当年接受裸 key）；② 思考模式默认开启，短任务必须显式传 `{"thinking":{"type":"disabled"}}`，否则流式接口会长时间没有任何输出；③ JSON 模式要用标准 `response_format`，且**只能给结构化抽取开**——夸夸/问候这类自由文本开了会把整段回复包成 JSON 字符串。
+- **AI 人设字段可为空**：`users.relationship/salutation/personality` 未配置时，`${relationship}` 这类模板占位符会填出「你的角色是，称呼我为，」的空壳 prompt。`DeepSeekService.fill()` 已统一兜底为默认人设，新增带人设的 prompt 请走它。
 - `JiebaSegmenter`、`TokenUtil` 等是静态/单例风格工具，`TokenUtil` 由 `TokenSettings` 的 `@PostConstruct` 注入静态字段，改动时序会影响 token 签发。
 - 大量 TODO 与注释掉的分支（如 `ExpenseController` 的异常捕获、`AIController` 的归属校验），不要当成已实现逻辑。
 

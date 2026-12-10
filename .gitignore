@@ -4,6 +4,11 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+### 本地开发配置 ###
+# Spring Boot 自动加载 file:./config/ 下的配置，这里放本机数据源、DeepSeek key 等真实凭据。
+# 整个目录不入库：密钥一旦提交进 git 历史就再也删不干净，而本仓库是公开的。
+/config/
+
 ### STS ###
 .apt_generated
 .classpath

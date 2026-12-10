@@ -32,11 +32,8 @@ import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
 @RequestMapping("/ai")
 public class AIController {
 
-    @Resource(name = "kimi")
-    AiService kimiService;
-
-    @Resource(name = "coze")
-    AiService cozeService;
+    @Resource(name = "deepseek")
+    AiService deepSeekService;
 
     @Resource
     ExpenseService expenseService;
@@ -60,7 +57,7 @@ public class AIController {
         log.info("==> 结构化:{} ", sentence);
 
         // todo: 校验用户和活动是否归属
-        Expense expense = kimiService.formatExpense(sentence);
+        Expense expense = deepSeekService.formatExpense(sentence);
 
         if (expense == null) {
             log.error("结构化失败：{}", sentence);
@@ -85,7 +82,7 @@ public class AIController {
     @GetMapping("/praise")
     Result<String> praise(@RequestParam String sentence) {
         // 找到自己的AI关系
-        String response = kimiService.praise(sentence);
+        String response = deepSeekService.praise(sentence);
         return Result.ok(response);
     }
 
@@ -98,7 +95,7 @@ public class AIController {
         User userProfile = userService.getUserByUserId(userId);
         AIConfig aiConfig = AIConfig.of(userProfile);
         // todo: 关系，称呼，性格
-        String response = kimiService.praise(sentence, aiConfig);
+        String response = deepSeekService.praise(sentence, aiConfig);
         return Result.ok(response);
     }
 
@@ -120,7 +117,7 @@ public class AIController {
             .header("content-type", MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
             .body(outputStream -> {
                 try {
-                    kimiService.praiseStream(sentence, aiConfig, outputStream);
+                    deepSeekService.praiseStream(sentence, aiConfig, outputStream);
                 } catch (Exception e) {
                     // 处理异常
                     log.error("夸夸失败:{},{}", sentence, e.getMessage());
@@ -136,7 +133,7 @@ public class AIController {
             .header("content-type", MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
             .body(outputStream -> {
                 try {
-                    kimiService.engelExplain(expenseList, outputStream);
+                    deepSeekService.engelExplain(expenseList, outputStream);
                 } catch (Exception e) {
                     // todo: 处理异常
                     log.error(e.getMessage());
@@ -151,20 +148,24 @@ public class AIController {
         User userProfile = userService.getUserByUserId(userId);
         AIConfig aiConfig = AIConfig.of(userProfile);
 
-        return Result.ok(cozeService.tts(sentence, aiConfig));
+        try {
+            return Result.ok(deepSeekService.tts(sentence, aiConfig));
+        } catch (Exception e) {
+            log.error("语音合成失败: {}", e.getMessage());
+            return Result.error(806, "语音合成失败");
+        }
     }
 
+    /**
+     * 生图能力暂未接入：原实现依赖 Coze 工作流，而工作流属于原作者账号无法复用。
+     * 这里保留接口、返回明确的业务错误，避免前端拿到 500。
+     */
     @Log
     @Authorization
     @GetMapping("/image")
     Result<String> generateImage(@RequestParam String model, @RequestParam String description,
         @RequestParam String role) {
-        String result = cozeService.generateImage(model, description, role);
-        if (result.startsWith("http")) {
-            return Result.ok(result);
-        } else {
-            return Result.error(805, result);
-        }
+        return Result.error(805, "生图能力暂未接入");
     }
 
     @Log
@@ -176,7 +177,7 @@ public class AIController {
         AIConfig aiConfig = AIConfig.of(userProfile);
 
         // todo: 关系，称呼，性格
-        String response = kimiService.greet(aiConfig);
+        String response = deepSeekService.greet(aiConfig);
         return Result.ok(response);
     }
 

@@ -6,11 +6,11 @@ spring:
 jwt:
   secretKey: secretKey
 
-kimi:
-  key: kimiKey
-
-coze:
-  token: cozeToken
+deepseek:
+  key: deepseekKey
+  base-url: https://api.deepseek.com
+  # deepseek-flash 更便宜，deepseek-v4-pro 更强
+  model: deepseek-flash
 
 apple:
   key: appleKey
