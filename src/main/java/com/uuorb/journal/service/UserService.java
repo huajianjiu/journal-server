@@ -39,7 +39,7 @@ public class UserService {
     @Resource
     private WechatOpenConfig wechatOpenConfig;
 
-    @Value("${apple.key}")
+    @Value("${apple.key:}")
     private String APPLE_LOGIN_KEY;
 
     final String WechatUnionUrl = "https://api.weixin.qq.com/sns/oauth2/access_token?appid=%s&secret=%s&code=%s&grant_type=authorization_code";
@@ -112,6 +112,8 @@ public class UserService {
 
     }
 
+    // Apple 登录：暂未使用（kid、iss、client_id 均为原作者账号，登录方式暂时收敛为仅微信登录），
+    // 代码保留，待接入自有 Apple 开发者账号后恢复
     public String loginWithApple(String code) throws NoSuchAlgorithmException, InvalidKeySpecException {
         String client_id = "com.uuorb.journal"; // 被授权的APP ID
         Map<String, Object> header = new HashMap<String, Object>();

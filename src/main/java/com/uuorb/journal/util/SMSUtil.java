@@ -14,12 +14,13 @@ import org.springframework.stereotype.Component;
 @Slf4j
 @Component
 // 腾讯云发送短信
+// 暂未使用，短信登录已注释（待恢复）
 public class SMSUtil {
 
-    @Value("${tencent.sms.secretId}")
+    @Value("${tencent.sms.secretId:}")
     private String SECRET_ID;
 
-    @Value("${tencent.sms.secretKey}")
+    @Value("${tencent.sms.secretKey:}")
     private String SECRET_KEY;
 
     public void sendLoginMsg(String phone, String code) {

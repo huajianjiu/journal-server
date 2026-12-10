@@ -1,7 +1,6 @@
 package com.uuorb.journal.controller;
 
 import cn.hutool.core.date.DateTime;
-import cn.hutool.core.thread.ThreadUtil;
 import com.huaban.analysis.jieba.JiebaSegmenter;
 import com.huaban.analysis.jieba.SegToken;
 import com.uuorb.journal.annotation.Authorization;
@@ -29,6 +28,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.util.List;
 
 import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
+import static com.uuorb.journal.constant.ResultStatus.AI_IMAGE_UNAVAILABLE;
+import static com.uuorb.journal.constant.ResultStatus.AI_TTS_ERROR;
 import static com.uuorb.journal.constant.ResultStatus.NOT_OWN_RESOURCE;
 
 @Slf4j
@@ -93,10 +94,14 @@ public class AIController {
         expense.setCreateTime(new DateTime());
         expense.setUpdateTime(new DateTime());
 
-        // 插入DB
-        ThreadUtil.execAsync(() -> {
+        // 插入DB：同步执行，失败必须让前端知道，不能像之前那样异步静默失败却显示记账成功
+        try {
             expenseService.insertExpenseAndCalcRemainingBudget(expense);
-        });
+        } catch (Exception e) {
+            log.error("结构化记账入库失败: activityId={}, userId={}, sentence={}",
+                activityId, userId, sentence, e);
+            return Result.error(AI_FORMAT_ERROR);
+        }
 
         return Result.ok(expense);
     }
@@ -188,7 +193,7 @@ public class AIController {
             return Result.ok(deepSeekService.tts(sentence, aiConfig));
         } catch (Exception e) {
             log.error("语音合成失败: {}", e.getMessage());
-            return Result.error(806, "语音合成失败");
+            return Result.error(AI_TTS_ERROR);
         }
     }
 
@@ -201,7 +206,7 @@ public class AIController {
     @GetMapping("/image")
     Result<String> generateImage(@RequestParam String model, @RequestParam String description,
         @RequestParam String role) {
-        return Result.error(805, "生图能力暂未接入");
+        return Result.error(AI_IMAGE_UNAVAILABLE);
     }
 
     @Log

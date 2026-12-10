@@ -79,8 +79,11 @@ public class LogAspect {
             logMapper.insertLog(logBean);
             return proceed;
         } catch (Throwable throwable) {
-            Object proceed = pjp.proceed();
-            return proceed;
+            // 这里原来又调了一次 pjp.proceed()：目标方法抛异常时会被执行两遍，
+            // 记账/删除这类有副作用的接口会重复落库；而且异常被吞掉，
+            // GlobalExceptionHandler 根本收不到。改为记日志后原样抛出。
+            log.warn("接口执行异常，已原样抛出: {}", throwable.toString());
+            throw throwable;
         }
     }
 }

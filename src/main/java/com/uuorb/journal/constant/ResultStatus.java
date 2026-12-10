@@ -41,6 +41,10 @@ public enum ResultStatus {
     ///////////////////// 服务端错误 ////////////////////////
     GENERAL_ERROR(500, "系统错误"),
 
+    // AI 能力相关
+    AI_IMAGE_UNAVAILABLE(805, "生图能力暂未接入"),
+    AI_TTS_ERROR(806, "语音合成失败"),
+
     GET_OUT(-999, "非法攻击"),
 
     IOS_JWT_INVALID(421, "苹果登录失败"),
