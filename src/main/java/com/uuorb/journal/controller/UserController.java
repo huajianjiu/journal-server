@@ -36,73 +36,11 @@ public class UserController {
         return Result.ok(userService.getUserByUserId(userId));
     }
 
-    // ==================== 短信验证码接口 ====================
-    // 暂未接入自有短信账号（SMSUtil 中的 SDK AppId、签名、模板均为原作者账号），
-    // 登录方式暂时收敛为仅微信登录，此处先注释，待恢复。
-    // @PostMapping("/login/smsCode")
-    // Result sendSmsCode(@RequestParam("telephone") String telephone, HttpServletRequest request) {
-    //     log.info("发送手机验证码:{}", telephone);
-    //     boolean isMobile = Validator.isMobile(telephone);
-    //     if (!isMobile) {
-    //         return Result.error(ResultStatus.TELEPHONE_ERROR);
-    //     }
-    //
-    //     // 通过request获取ip
-    //     String ipAddr = IPUtil.getIpAddr(request);
-    //     String key = CacheConstant.SEND_SMS_IP + ipAddr;
-    //     Long count = redisUtil.incr(key, 1);
-    //
-    //     if (count.equals(1L)) {
-    //         redisUtil.expire(key, 60);
-    //     }
-    //
-    //     if (count > 1) {
-    //         return Result.error(ResultStatus.VERIFY_CODE_LIMITED);
-    //     }
-    //
-    //     // 生成4位数字
-    //     String code = RandomUtil.randomNumbers(4);
-    //
-    //     // 5分钟有效
-    //     redisUtil.set(CacheConstant.LOGIN_CODE + telephone, code, 5 * 60);
-    //     smsUtil.sendLoginMsg(telephone, code);
-    //
-    //     log.info("登陆验证码:{},{}", telephone, ipAddr);
-    //     return Result.ok();
-    // }
-
-    // ==================== 手机号 + 验证码登录 ====================
-    // 暂未接入自有短信账号，登录方式暂时收敛为仅微信登录，此处先注释，待恢复。
-    // @PostMapping("/login")
-    // Result login(@RequestParam("telephone") String telephone, @RequestParam(name = "code") String code) {
-    //     boolean isMobile = Validator.isMobile(telephone);
-    //
-    //     if (!isMobile) {
-    //         return Result.error(ResultStatus.TELEPHONE_ERROR);
-    //     }
-    //     String userId;
-    //
-    //     // 校验 code
-    //     Object o = redisUtil.get(CacheConstant.LOGIN_CODE + telephone);
-    //     if (o == null || !o.toString().equalsIgnoreCase(code)) {
-    //         return Result.error(ResultStatus.VERIFY_CODE_ERROR);
-    //     }
-    //
-    //     // 删除code
-    //     redisUtil.del(CacheConstant.LOGIN_CODE + telephone);
-    //
-    //     // 先查，如果存在，则返回token，否则注册
-    //     List<User> userList = userService.selectUserByPhone(telephone);
-    //     if (CollectionUtil.isNotEmpty(userList)) {
-    //         userId = userList.get(0).getUserId();
-    //     } else {
-    //         User user = userService.registerByPhone(telephone);
-    //         userId = user.getUserId();
-    //     }
-    //
-    //     String token = TokenUtil.generateToken(userId);
-    //     return Result.ok(token);
-    // }
+    // 手机号 + 验证码登录（含发码）现在由 DevLoginController 提供：
+    // 本地调试用 journal.dev-login.enabled=true 开启，不发真实短信、验证码直接打日志；
+    // 生产环境该开关保持关闭，对应路由不注册（404）。
+    // 将来接入真实短信账号：在 DevLoginController 里恢复 smsUtil.sendLoginMsg(...)，
+    // 并让开关在生产常开即可。原始实现见 git 提交 94123cf。
 
     @PostMapping("/login/wechat")
     Result loginWechat(@RequestParam("code") String code, @RequestParam("platform") String platform) {
@@ -110,20 +48,8 @@ public class UserController {
         return Result.ok(token);
     }
 
-    // ==================== Apple 登录 ====================
-    // 暂未接入自有 Apple 开发者账号（kid、iss、client_id 均为原作者账号），
-    // 登录方式暂时收敛为仅微信登录，此处先注释，待恢复。
-    // @PostMapping("/login/apple")
-    // Result loginWithApple(@RequestParam("code") String code) {
-    //     String token = null;
-    //     try {
-    //         token = userService.loginWithApple(code);
-    //         return Result.ok(token);
-    //
-    //     } catch (NoSuchAlgorithmException | InvalidKeySpecException e) {
-    //         return Result.error();
-    //     }
-    // }
+    // Apple 登录已下线：kid / iss / client_id 均为原作者开发者账号，需付费 $99/年 才能换。
+    // 原始实现保留在 UserService.loginWithApple() 与 git 提交 94123cf。
 
     private Result forMe(String telephone) {
         List<User> userList = userService.selectUserByPhone(telephone);

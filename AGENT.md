@@ -62,6 +62,7 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 | `jwt.secretKey` / `jwt.*ExpireTime` / `jwt.issuer` | 签发/校验 token | 无法登录 |
 | `deepseek.key` | DeepSeek 自然语言记账、夸夸、问候、TTS | `/ai/**` 相关接口失败 |
 | `deepseek.base-url` / `deepseek.model` | DeepSeek 端点与模型，默认 `deepseek-flash` | 用了不存在的模型名会 404 |
+| `journal.dev-login.enabled` | 本地调试的手机号登录（不发短信，码打日志）。**生产必须 false** | 无影响，只是路由不注册 |
 | `tencent.sms.*` | 登录短信下发 —— **暂未使用**（短信登录已注释） | 无影响 |
 | `tencent.cloud.*` | COS 头像上传临时凭证 | 头像上传失败 |
 | `tencent.wechat.open.appid` / `.secret` | 微信登录（唯一开放的登录方式，需填自己的开放平台应用） | 微信登录失败 |
@@ -72,7 +73,9 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 - 统一返回 `com.uuorb.journal.controller.vo.Result`：`{"code":0,"msg":"success","data":...}`；`code != 0` 即失败，错误码见 `constant/ResultStatus`。
 - **鉴权头是裸 JWT**：`Authorization: <token>`，不是 `Bearer <token>`（见 `interceptor/AuthInterceptor`）。
 - 方法上标注 `@Authorization` 才校验 token；`@Admin` 校验管理员角色；`@UserId String userId` 由 `UserIdResolver` 从 token 注入用户 ID。未标注的接口公开。
-- 登录：**目前只开放微信登录** `POST /user/login/wechat`（code + platform）。手机号登录 `POST /user/login`、发码 `POST /user/login/smsCode`、Apple 登录 `/user/login/apple` 的代码在 `UserController` 里被整段注释（原作者账号未替换），恢复时记得同步 `SMSUtil` / `UserService` 的配置项。
+- 登录：**生产只开放微信登录** `POST /user/login/wechat`（code + platform）。
+- 手机号登录 `POST /user/login` + 发码 `POST /user/login/smsCode` 由 `DevLoginController` 提供，**受 `journal.dev-login.enabled` 控制**：true 时注册路由且不发真实短信（验证码直接打在日志里，`[DEV LOGIN]` 前缀），false 时路由根本不存在（404）。本地 `config/application-local.yml` 已置 true，生产必须保持 false —— 它绕过了短信验证，等于拿到手机号就能登录。
+- Apple 登录 `/user/login/apple` 已下线（需付费开发者账号），实现保留在 `UserService.loginWithApple()`。
 - **AI 接口都要 `@Authorization` 且校验账本归属**：`/ai/format`、`/ai/tts`、`/ai/engel/{activityId}` 走 `hasQueryPermission()`。这几个接口会消耗付费 API 额度，新增 AI 接口时务必先鉴权、再校验 `activityId` 是否属于当前用户，否则等于把余额暴露在公网上。
 - 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/问候/TTS，**生图暂未接入**，`/ai/image` 返回 805）、`/tencent/cos/credential`（上传凭证）、`/system/config/all`。
 
