@@ -15,7 +15,7 @@
 | 持久化 | MySQL 8 + MyBatis（XML mapper）+ PageHelper 2.1.0 |
 | 缓存 | Redis（`spring.data.redis`，**database 3**） |
 | 鉴权 | JWT（jjwt 0.9.1，HS256） |
-| 外部服务 | 腾讯云 SMS / COS、DeepSeek（大模型 + TTS）、微信开放平台、Apple 登录 |
+| 外部服务 | 阿里云短信（号码认证服务）、七牛云对象存储（S3 兼容接口）、DeepSeek（大模型 + TTS）、微信开放平台 |
 | 工具 | Lombok、Hutool、Fastjson2、okhttp3、Jieba、EasyExcel |
 
 ## 常用命令
@@ -63,6 +63,9 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 | `deepseek.key` | DeepSeek 自然语言记账、夸夸、问候、TTS | `/ai/**` 相关接口失败 |
 | `deepseek.base-url` / `deepseek.model` | DeepSeek 端点与模型，默认 `deepseek-flash` | 用了不存在的模型名会 404 |
 | `journal.sms.provider` | 短信通道：`dev` / `aliyun` / `none` | 登录接口返回 807 |
+| `qiniu.access-key` / `secret-key` / `bucket` | 七牛 S3 兼容接口的凭据 | 上传票据签发失败 |
+| `qiniu.endpoint` / `region` | 形如 `https://<bucket>.s3.cn-east-2.qiniucs.com` 与 `cn-east-2` | 预签名 URL 无效 |
+| `qiniu.domain` | 已备案的 CDN 域名，拼公开访问地址 | 图片地址错 |
 | `aliyun.sms.access-key-id` / `access-key-secret` | 阿里云 RAM 用户的 AK（建议只授 `AliyunDypnsFullAccess`） | 短信发送失败，日志里有阿里云原始错误 |
 | `aliyun.sms.sign-name` / `template-code` | 控制台「赠送签名」「赠送模板」的签名名与模板 Code | 短信发送失败 |
 | `aliyun.sms.template-param` | 模板变量，必须含 `##code##` 占位阿里云才能代为校验；**赠送模板 100001 有两个变量：`code` 和 `min`**，漏传会报 `isv.INVALID_PARAMETERS 请检查模板内容与模板参数是否匹配` | 短信发送失败 |
@@ -81,7 +84,8 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 - 微信登录 `POST /user/login/wechat` 代码保留，但个人主体接不了：个人只能创建「个人测试型移动应用」，前提是名下有一个已发布、已备案、上线满 30 天、累计用户 ≥ 100 的小程序。
 - Apple 登录 `/user/login/apple` 已下线（需付费开发者账号），实现保留在 `UserService.loginWithApple()`。
 - **AI 接口都要 `@Authorization` 且校验账本归属**：`/ai/format`、`/ai/tts`、`/ai/engel/{activityId}` 走 `hasQueryPermission()`。这几个接口会消耗付费 API 额度，新增 AI 接口时务必先鉴权、再校验 `activityId` 是否属于当前用户，否则等于把余额暴露在公网上。
-- 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/问候/TTS，**生图暂未接入**，`/ai/image` 返回 805）、`/tencent/cos/credential`（上传凭证）、`/system/config/all`。
+- 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/问候/TTS，**生图暂未接入**，`/ai/image` 返回 805）、`/qiniu/upload-token`（七牛上传票据）、`/system/config/all`。
+- **上传走客户端直传**：`/qiniu/upload-token` 返回 S3 预签名 PUT URL，客户端 PUT 文件字节上去，图片不经过服务器。对象键由服务端生成 `journal/<prefix>/<userId>/<uuid>.png`，客户端只能选 prefix。
 
 ## 代码结构
 
@@ -121,6 +125,9 @@ src/main/resources/
 - **建表 SQL 的权威版本是 `docs/schema.sql`**：改了 mapper XML 或 model 字段，记得同步它，否则新环境建出来的表会缺列。
 - **Hikari 懒连接**：MySQL 没起来时应用**照样启动成功**，只有访问接口才会 500 —— 不要用"启动成功"判断环境就绪。
 - **`SMSUtil` 必须注册为 Spring bean**：它被 `UserController` 用 `@Autowired` 注入，历史上缺 `@Component` 导致启动报 `No qualifying bean of type 'com.uuorb.journal.util.SMSUtil'`。新增工具类若被注入，务必加 `@Component` 或 `@Bean`。
+- **七牛用的是 S3 兼容接口，不是标准 Kodo**：端点是 `<bucket>.s3.<region>.qiniucs.com`，响应头 `x-svr: S3ApiV2`。上传要用 **SigV4 预签名 PUT URL**，不是 `uploadToken` + form 表单；两者容易搞混，实测 token 那套在这个端点根本用不了。
+- **预签名 PUT 只签 `host` 头，payload 用 `UNSIGNED-PAYLOAD`**：客户端 PUT 原始字节即可，不要改成 multipart 表单（会让签名/请求体不匹配）。
+- **凭证泄露提醒**：`access-key` / `secret-key` 只放 `config/application-local.yml`（已 gitignore），不要写进 `application-test.yml` 或贴到聊天里；一旦外泄请立刻在七牛控制台重置。
 - **`SMSUtil` 与腾讯云短信已废弃**：短信改走阿里云号码认证服务（`AliyunSmsService`），`SMSUtil` 只剩代码与 `tencent.sms.*` 配置，无调用方，不要再用。Apple 登录同理，`loginWithApple` 无调用方。
 - **阿里云验证码的校验结果只看 `Model.VerifyResult`**：接口返回 `Success=true` 只代表调用成功，不代表验证码正确。`AliyunSmsService.verifyLoginCode` 已处理，别改成只看 Success。
 - **阿里云校验失败时是抛异常而不是返回 UNKNOWN**：验证码错误/过期/未发送时返回 HTTP 400 并抛 `TeaException`，按 statusCode==400 当正常业务分支处理即可，其余才是配置问题。

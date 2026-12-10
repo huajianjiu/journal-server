@@ -6,10 +6,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * 七牛云对象存储配置。
+ * 七牛云对象存储配置（S3 兼容接口）。
  * <p>
- * 上传走「客户端直传」：服务端只签发上传凭证（uploadToken），
- * 文件本身由客户端直接 POST 到七牛的上传域名，不经过我们的服务器。
+ * 注意：这里用的是七牛的 <b>S3 兼容端点</b>（响应头 {@code x-svr: S3ApiV2}），
+ * 不是标准 Kodo 的 {@code upload.qiniup.com}。所以上传不是"uploadToken + form 表单"，
+ * 而是服务端用 SigV4 签一个预签名 PUT URL，客户端直接 PUT 文件过去。
  */
 @Setter
 @Getter
@@ -24,21 +25,18 @@ public class QiniuConfig {
     /** 存储空间名 */
     private String bucket;
 
-    /** 绑定的 CDN 加速域名（已备案），拼接公开访问 URL 用，不要带结尾斜杠 */
+    /** S3 兼容端点，形如 https://<bucket>.s3.<region>.qiniucs.com */
+    private String endpoint;
+
+    /** 签名区域，形如 cn-east-2（取自端点里的 region 段） */
+    private String region;
+
+    /** 绑定的 CDN 加速域名（已备案），拼公开访问 URL 用，不要带结尾斜杠 */
     private String domain;
 
-    /**
-     * 存储区域：z0 华东 / z1 华北 / z2 华南 / na0 北美 / as0 新加坡。
-     * 用于推导上传域名。
-     */
-    private String region = "z0";
-
-    /** 上传域名，留空则按 region 推导 */
-    private String uploadUrl;
-
-    /** 上传凭证有效期，秒 */
+    /** 预签名 URL 有效期，秒 */
     private long tokenExpireSeconds = 3600L;
 
-    /** 允许客户端上传的 key 前缀，防止越权写到别的目录 */
+    /** 允许上传的 key 前缀，防止越权写到别的目录 */
     private String keyPrefix = "journal/";
 }

@@ -120,13 +120,6 @@
             <version>3.0.0</version>
         </dependency>
 
-        <!-- 七牛云 Kodo：服务端签发上传凭证 -->
-        <dependency>
-            <groupId>com.qiniu</groupId>
-            <artifactId>qiniu-java-sdk</artifactId>
-            <version>7.19.0</version>
-        </dependency>
-
         <!--JWT-->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
