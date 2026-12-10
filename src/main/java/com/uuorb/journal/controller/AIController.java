@@ -10,14 +10,17 @@ import com.uuorb.journal.annotation.UserId;
 import com.uuorb.journal.controller.vo.Result;
 import com.uuorb.journal.mapper.ExpenseMapper;
 import com.uuorb.journal.model.AIConfig;
+import com.uuorb.journal.model.Activity;
 import com.uuorb.journal.model.EngelExpense;
 import com.uuorb.journal.model.Expense;
 import com.uuorb.journal.model.User;
+import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.AiService;
 import com.uuorb.journal.service.ExpenseService;
 import com.uuorb.journal.service.UserService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.util.List;
 
 import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
+import static com.uuorb.journal.constant.ResultStatus.NOT_OWN_RESOURCE;
 
 @Slf4j
 @RestController
@@ -42,7 +46,23 @@ public class AIController {
     UserService userService;
 
     @Resource
+    ActivityService activityService;
+
+    @Resource
     ExpenseMapper expenseMapper;
+
+    /**
+     * 账本归属校验：只有账本创建者或成员才能读写该账本。
+     * 之前这些接口要么完全公开，要么只校验了 token 没校验归属，
+     * 任何人都能拿别人的 activityId 读数据甚至往里记账。
+     */
+    private boolean hasQueryPermission(String activityId, String userId) {
+        if (activityId == null || userId == null) {
+            return false;
+        }
+        return activityService.hasQueryPermission(
+            Activity.builder().activityId(activityId).userId(userId).build());
+    }
 
     /**
      * @param sentence
@@ -56,7 +76,10 @@ public class AIController {
     Result<Expense> format(@RequestParam String sentence, @RequestParam String activityId, @UserId String userId) {
         log.info("==> 结构化:{} ", sentence);
 
-        // todo: 校验用户和活动是否归属
+        if (!hasQueryPermission(activityId, userId)) {
+            return Result.error(NOT_OWN_RESOURCE);
+        }
+
         Expense expense = deepSeekService.formatExpense(sentence);
 
         if (expense == null) {
@@ -79,6 +102,7 @@ public class AIController {
     }
 
     @Log
+    @Authorization
     @GetMapping("/praise")
     Result<String> praise(@RequestParam String sentence) {
         // 找到自己的AI关系
@@ -126,8 +150,14 @@ public class AIController {
     }
 
     @Log
+    @Authorization
     @GetMapping("/engel/{activityId}")
-    ResponseEntity<StreamingResponseBody> engel(@PathVariable String activityId) {
+    ResponseEntity<StreamingResponseBody> engel(@PathVariable String activityId, @UserId String userId) {
+        // 原先完全公开且不校验归属，任何人拿到 activityId 就能读走别人账本的消费结构
+        if (!hasQueryPermission(activityId, userId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+
         List<EngelExpense> expenseList = expenseMapper.queryListBrief(activityId);
         return ResponseEntity.ok()
             .header("content-type", MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8")
@@ -142,8 +172,14 @@ public class AIController {
     }
 
     @Log
+    @Authorization
     @GetMapping("/tts")
     Result<String> tts(@RequestParam String sentence, @RequestParam String activityId, @UserId String userId) {
+        // 带上鉴权：TTS 走的是付费接口，公开等于把 API 余额挂在公网上
+        if (!hasQueryPermission(activityId, userId)) {
+            return Result.error(NOT_OWN_RESOURCE);
+        }
+
         // 找到自己的AI关系
         User userProfile = userService.getUserByUserId(userId);
         AIConfig aiConfig = AIConfig.of(userProfile);

@@ -29,10 +29,17 @@ public class ExpenseController {
     ActivityService activityService;
 
     @Log
-
+    @Authorization
     @DeleteMapping("{expenseId}/{activityId}")
-    Result deleteExpense(@PathVariable("expenseId") String expenseId, @PathVariable("activityId") String activityId) {
-        // todo: 校验
+    Result deleteExpense(@PathVariable("expenseId") String expenseId,
+                         @PathVariable("activityId") String activityId,
+                         @UserId String userId) {
+        // 原先既没有鉴权也没有归属校验，任何人知道这两个 id 就能删别人的账单
+        Activity query = Activity.builder().activityId(activityId).userId(userId).build();
+        if (!activityService.hasQueryPermission(query)) {
+            return Result.error(ResultStatus.NOT_OWN_RESOURCE);
+        }
+
         expenseService.deleteExpense(expenseId, activityId);
 
         return Result.ok();
