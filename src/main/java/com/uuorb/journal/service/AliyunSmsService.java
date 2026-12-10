@@ -64,7 +64,8 @@ public class AliyunSmsService implements SmsService {
                 .setTemplateCode(aliyunSmsConfig.getTemplateCode())
                 .setTemplateParam(aliyunSmsConfig.getTemplateParam())
                 .setCodeLength(aliyunSmsConfig.getCodeLength())
-                .setValidTime(aliyunSmsConfig.getValidTime());
+                .setValidTime(aliyunSmsConfig.getValidTime())
+                .setReturnVerifyCode(aliyunSmsConfig.getReturnVerifyCode());
 
             SendSmsVerifyCodeResponse response = client().sendSmsVerifyCode(request);
             boolean success = Boolean.TRUE.equals(response.getBody().getSuccess());
@@ -76,8 +77,11 @@ public class AliyunSmsService implements SmsService {
                     response.getBody().getRequestId());
                 throw new IllegalStateException("短信发送失败: " + response.getBody().getMessage());
             }
-            log.info("阿里云短信已下发: phone={}, bizId={}", phone,
-                response.getBody().getModel() == null ? null : response.getBody().getModel().getBizId());
+            var model = response.getBody().getModel();
+            log.info("阿里云短信已下发: phone={}, bizId={}", phone, model == null ? null : model.getBizId());
+            if (Boolean.TRUE.equals(aliyunSmsConfig.getReturnVerifyCode()) && model != null) {
+                log.warn("[DEBUG SMS] 本次验证码: {}（return-verify-code=true，仅限本地联调）", model.getVerifyCode());
+            }
         } catch (IllegalStateException e) {
             throw e;
         } catch (TeaException e) {

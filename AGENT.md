@@ -65,7 +65,7 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 | `journal.sms.provider` | 短信通道：`dev` / `aliyun` / `none` | 登录接口返回 807 |
 | `aliyun.sms.access-key-id` / `access-key-secret` | 阿里云 RAM 用户的 AK（建议只授 `AliyunDypnsFullAccess`） | 短信发送失败，日志里有阿里云原始错误 |
 | `aliyun.sms.sign-name` / `template-code` | 控制台「赠送签名」「赠送模板」的签名名与模板 Code | 短信发送失败 |
-| `aliyun.sms.template-param` | 模板参数，必须用 `{"code":"##code##"}` 占位，阿里云才能代为校验 | 验证码永远校验不通过 |
+| `aliyun.sms.template-param` | 模板变量，必须含 `##code##` 占位阿里云才能代为校验；**赠送模板 100001 有两个变量：`code` 和 `min`**，漏传会报 `isv.INVALID_PARAMETERS 请检查模板内容与模板参数是否匹配` | 短信发送失败 |
 | `tencent.sms.*` | 登录短信下发 —— **暂未使用**（短信登录已注释） | 无影响 |
 | `tencent.cloud.*` | COS 头像上传临时凭证 | 头像上传失败 |
 | `tencent.wechat.open.appid` / `.secret` | 微信登录（唯一开放的登录方式，需填自己的开放平台应用） | 微信登录失败 |
@@ -123,6 +123,9 @@ src/main/resources/
 - **`SMSUtil` 必须注册为 Spring bean**：它被 `UserController` 用 `@Autowired` 注入，历史上缺 `@Component` 导致启动报 `No qualifying bean of type 'com.uuorb.journal.util.SMSUtil'`。新增工具类若被注入，务必加 `@Component` 或 `@Bean`。
 - **`SMSUtil` 与腾讯云短信已废弃**：短信改走阿里云号码认证服务（`AliyunSmsService`），`SMSUtil` 只剩代码与 `tencent.sms.*` 配置，无调用方，不要再用。Apple 登录同理，`loginWithApple` 无调用方。
 - **阿里云验证码的校验结果只看 `Model.VerifyResult`**：接口返回 `Success=true` 只代表调用成功，不代表验证码正确。`AliyunSmsService.verifyLoginCode` 已处理，别改成只看 Success。
+- **阿里云校验失败时是抛异常而不是返回 UNKNOWN**：验证码错误/过期/未发送时返回 HTTP 400 并抛 `TeaException`，按 statusCode==400 当正常业务分支处理即可，其余才是配置问题。
+- **`aliyun.sms.return-verify-code` 只用于本地联调**：打开后阿里云会把明文验证码回传、日志里能直接看到。生产必须 false。
+- **赠送模板 100001 的真实内容**：`您的验证码为${code}。尊敬的客户，以上验证码${min}分钟内有效，请注意保密，切勿告知他人。` —— 两个变量都要传，`min` 漏了直接报参数不匹配。
 - Redis 只用 db 3，且仅用于短信验证码与限流；`RedisConfig` 开了 `@EnableCaching`，序列化用 Jackson 且开启 default typing，改缓存对象时注意类结构兼容。
 - **DeepSeek 接入有三个必踩的坑**：① 鉴权头必须带 `Bearer ` 前缀（Kimi 当年接受裸 key）；② 思考模式默认开启，短任务必须显式传 `{"thinking":{"type":"disabled"}}`，否则流式接口会长时间没有任何输出；③ JSON 模式要用标准 `response_format`，且**只能给结构化抽取开**——夸夸/问候这类自由文本开了会把整段回复包成 JSON 字符串。
 - **AI 人设字段可为空**：`users.relationship/salutation/personality` 未配置时，`${relationship}` 这类模板占位符会填出「你的角色是，称呼我为，」的空壳 prompt。`DeepSeekService.fill()` 已统一兜底为默认人设，新增带人设的 prompt 请走它。

@@ -43,4 +43,6 @@ aliyun:
     access-key-secret: "aliyunSmsAccessKeySecret"
     sign-name: "恒创联众"
     template-code: "100001"
-    template-param: '{"code":"##code##"}'
+    template-param: '{"code":"##code##","min":"5"}'
+    # 仅本地联调用：让阿里云回传生成的验证码并打到日志。生产必须 false
+    return-verify-code: false

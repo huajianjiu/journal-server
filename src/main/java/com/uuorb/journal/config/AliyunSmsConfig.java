@@ -42,4 +42,10 @@ public class AliyunSmsConfig {
 
     /** 有效期，秒 */
     private Long validTime = 300L;
+
+    /**
+     * 是否让阿里云把生成的验证码回传。仅本地联调用，生产必须保持 false ——
+     * 打开后明文验证码会出现在服务端日志里。
+     */
+    private Boolean returnVerifyCode = false;
 }
