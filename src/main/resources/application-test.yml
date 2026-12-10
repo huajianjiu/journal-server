@@ -35,6 +35,8 @@ journal:
   # 短信登录通道：none（默认不启用）| dev（本地调试，不发短信）| aliyun（阿里云短信认证）
   sms:
     provider: none
+    # dev 通道下使用的固定验证码（本地不发真实短信）
+    dev-code: "1234"
 
 aliyun:
   sms:

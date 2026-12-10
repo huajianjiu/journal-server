@@ -77,7 +77,7 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 - **鉴权头是裸 JWT**：`Authorization: <token>`，不是 `Bearer <token>`（见 `interceptor/AuthInterceptor`）。
 - 方法上标注 `@Authorization` 才校验 token；`@Admin` 校验管理员角色；`@UserId String userId` 由 `UserIdResolver` 从 token 注入用户 ID。未标注的接口公开。
 - 登录：**生产用手机号 + 验证码** `POST /user/login` / `POST /user/login/smsCode`。短信走阿里云**号码认证服务·短信认证**（`SendSmsVerifyCode` / `CheckSmsVerifyCode`），个人实名即可开通，不需要企业资质和签名报备 —— 这是目前唯一对个人开发者可行的登录通道。
-- 短信通道由 `journal.sms.provider` 选择：`dev`（本地，不发短信、验证码打日志 `[DEV SMS]`）/ `aliyun`（阿里云短信认证）/ `none`（默认，接口返回 807「短信登录未配置」）。实现见 `SmsService` 与 `DevSmsService` / `AliyunSmsService`。**生产绝不能配 dev**，那等于拿到手机号就能登录。
+- 短信通道由 `journal.sms.provider` 选择：`dev`（本地，不发短信，验证码固定为 `journal.sms.dev-code`，默认 `1234`）/ `aliyun`（阿里云短信认证）/ `none`（默认，接口返回 807「短信登录未配置」）。实现见 `SmsService` 与 `DevSmsService` / `AliyunSmsService`。**生产绝不能配 dev**，那等于谁都能用 1234 登录。
 - 微信登录 `POST /user/login/wechat` 代码保留，但个人主体接不了：个人只能创建「个人测试型移动应用」，前提是名下有一个已发布、已备案、上线满 30 天、累计用户 ≥ 100 的小程序。
 - Apple 登录 `/user/login/apple` 已下线（需付费开发者账号），实现保留在 `UserService.loginWithApple()`。
 - **AI 接口都要 `@Authorization` 且校验账本归属**：`/ai/format`、`/ai/tts`、`/ai/engel/{activityId}` 走 `hasQueryPermission()`。这几个接口会消耗付费 API 额度，新增 AI 接口时务必先鉴权、再校验 `activityId` 是否属于当前用户，否则等于把余额暴露在公网上。
