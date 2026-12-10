@@ -44,6 +44,8 @@ public enum ResultStatus {
     // AI 能力相关
     AI_IMAGE_UNAVAILABLE(805, "生图能力暂未接入"),
     AI_TTS_ERROR(806, "语音合成失败"),
+    SMS_NOT_CONFIGURED(807, "短信登录未配置"),
+    SMS_SEND_FAILED(808, "短信发送失败，请稍后重试"),
 
     GET_OUT(-999, "非法攻击"),
 

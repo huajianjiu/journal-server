@@ -113,6 +113,13 @@
             <artifactId>easyexcel-core</artifactId>
             <version>4.0.3</version>
         </dependency>
+        <!-- 阿里云号码认证服务（短信认证）：个人实名即可发验证码，无需企业资质/签名报备 -->
+        <dependency>
+            <groupId>com.aliyun</groupId>
+            <artifactId>dypnsapi20170525</artifactId>
+            <version>3.0.0</version>
+        </dependency>
+
         <!--JWT-->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>

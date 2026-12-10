@@ -62,7 +62,10 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 | `jwt.secretKey` / `jwt.*ExpireTime` / `jwt.issuer` | 签发/校验 token | 无法登录 |
 | `deepseek.key` | DeepSeek 自然语言记账、夸夸、问候、TTS | `/ai/**` 相关接口失败 |
 | `deepseek.base-url` / `deepseek.model` | DeepSeek 端点与模型，默认 `deepseek-flash` | 用了不存在的模型名会 404 |
-| `journal.dev-login.enabled` | 本地调试的手机号登录（不发短信，码打日志）。**生产必须 false** | 无影响，只是路由不注册 |
+| `journal.sms.provider` | 短信通道：`dev` / `aliyun` / `none` | 登录接口返回 807 |
+| `aliyun.sms.access-key-id` / `access-key-secret` | 阿里云 RAM 用户的 AK（建议只授 `AliyunDypnsFullAccess`） | 短信发送失败，日志里有阿里云原始错误 |
+| `aliyun.sms.sign-name` / `template-code` | 控制台「赠送签名」「赠送模板」的签名名与模板 Code | 短信发送失败 |
+| `aliyun.sms.template-param` | 模板参数，必须用 `{"code":"##code##"}` 占位，阿里云才能代为校验 | 验证码永远校验不通过 |
 | `tencent.sms.*` | 登录短信下发 —— **暂未使用**（短信登录已注释） | 无影响 |
 | `tencent.cloud.*` | COS 头像上传临时凭证 | 头像上传失败 |
 | `tencent.wechat.open.appid` / `.secret` | 微信登录（唯一开放的登录方式，需填自己的开放平台应用） | 微信登录失败 |
@@ -73,8 +76,9 @@ java -jar target/journal-0.0.1-SNAPSHOT.jar
 - 统一返回 `com.uuorb.journal.controller.vo.Result`：`{"code":0,"msg":"success","data":...}`；`code != 0` 即失败，错误码见 `constant/ResultStatus`。
 - **鉴权头是裸 JWT**：`Authorization: <token>`，不是 `Bearer <token>`（见 `interceptor/AuthInterceptor`）。
 - 方法上标注 `@Authorization` 才校验 token；`@Admin` 校验管理员角色；`@UserId String userId` 由 `UserIdResolver` 从 token 注入用户 ID。未标注的接口公开。
-- 登录：**生产只开放微信登录** `POST /user/login/wechat`（code + platform）。
-- 手机号登录 `POST /user/login` + 发码 `POST /user/login/smsCode` 由 `DevLoginController` 提供，**受 `journal.dev-login.enabled` 控制**：true 时注册路由且不发真实短信（验证码直接打在日志里，`[DEV LOGIN]` 前缀），false 时路由根本不存在（404）。本地 `config/application-local.yml` 已置 true，生产必须保持 false —— 它绕过了短信验证，等于拿到手机号就能登录。
+- 登录：**生产用手机号 + 验证码** `POST /user/login` / `POST /user/login/smsCode`。短信走阿里云**号码认证服务·短信认证**（`SendSmsVerifyCode` / `CheckSmsVerifyCode`），个人实名即可开通，不需要企业资质和签名报备 —— 这是目前唯一对个人开发者可行的登录通道。
+- 短信通道由 `journal.sms.provider` 选择：`dev`（本地，不发短信、验证码打日志 `[DEV SMS]`）/ `aliyun`（阿里云短信认证）/ `none`（默认，接口返回 807「短信登录未配置」）。实现见 `SmsService` 与 `DevSmsService` / `AliyunSmsService`。**生产绝不能配 dev**，那等于拿到手机号就能登录。
+- 微信登录 `POST /user/login/wechat` 代码保留，但个人主体接不了：个人只能创建「个人测试型移动应用」，前提是名下有一个已发布、已备案、上线满 30 天、累计用户 ≥ 100 的小程序。
 - Apple 登录 `/user/login/apple` 已下线（需付费开发者账号），实现保留在 `UserService.loginWithApple()`。
 - **AI 接口都要 `@Authorization` 且校验账本归属**：`/ai/format`、`/ai/tts`、`/ai/engel/{activityId}` 走 `hasQueryPermission()`。这几个接口会消耗付费 API 额度，新增 AI 接口时务必先鉴权、再校验 `activityId` 是否属于当前用户，否则等于把余额暴露在公网上。
 - 业务接口：`/activity/**`（账本）、`/expense/**`（账单）、`/charts/**`（统计、Excel 导出）、`/ai/**`（自然语言记账/夸夸/问候/TTS，**生图暂未接入**，`/ai/image` 返回 805）、`/tencent/cos/credential`（上传凭证）、`/system/config/all`。
@@ -117,7 +121,8 @@ src/main/resources/
 - **建表 SQL 的权威版本是 `docs/schema.sql`**：改了 mapper XML 或 model 字段，记得同步它，否则新环境建出来的表会缺列。
 - **Hikari 懒连接**：MySQL 没起来时应用**照样启动成功**，只有访问接口才会 500 —— 不要用"启动成功"判断环境就绪。
 - **`SMSUtil` 必须注册为 Spring bean**：它被 `UserController` 用 `@Autowired` 注入，历史上缺 `@Component` 导致启动报 `No qualifying bean of type 'com.uuorb.journal.util.SMSUtil'`。新增工具类若被注入，务必加 `@Component` 或 `@Bean`。
-- **被注释掉的接口不是"没写完"，是刻意下线**：手机号登录、短信发码、Apple 登录已在 `UserController` 里整段注释，`SMSUtil` / `loginWithApple` 保留但无调用方。`application-test.yml` 里 `tencent.sms.*`、`apple.key` 目前无用。
+- **`SMSUtil` 与腾讯云短信已废弃**：短信改走阿里云号码认证服务（`AliyunSmsService`），`SMSUtil` 只剩代码与 `tencent.sms.*` 配置，无调用方，不要再用。Apple 登录同理，`loginWithApple` 无调用方。
+- **阿里云验证码的校验结果只看 `Model.VerifyResult`**：接口返回 `Success=true` 只代表调用成功，不代表验证码正确。`AliyunSmsService.verifyLoginCode` 已处理，别改成只看 Success。
 - Redis 只用 db 3，且仅用于短信验证码与限流；`RedisConfig` 开了 `@EnableCaching`，序列化用 Jackson 且开启 default typing，改缓存对象时注意类结构兼容。
 - **DeepSeek 接入有三个必踩的坑**：① 鉴权头必须带 `Bearer ` 前缀（Kimi 当年接受裸 key）；② 思考模式默认开启，短任务必须显式传 `{"thinking":{"type":"disabled"}}`，否则流式接口会长时间没有任何输出；③ JSON 模式要用标准 `response_format`，且**只能给结构化抽取开**——夸夸/问候这类自由文本开了会把整段回复包成 JSON 字符串。
 - **AI 人设字段可为空**：`users.relationship/salutation/personality` 未配置时，`${relationship}` 这类模板占位符会填出「你的角色是，称呼我为，」的空壳 prompt。`DeepSeekService.fill()` 已统一兜底为默认人设，新增带人设的 prompt 请走它。
