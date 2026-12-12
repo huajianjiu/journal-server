@@ -34,12 +34,13 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | GET | `/ai-config/current` | 获取 AI 角色配置 |
 | POST | `/ai-config/update` | 保存 AI 角色配置 |
 | POST | `/ai-config/update/special-config` | 保存分类特殊规则 |
+| POST | `/ai/parse` | 识别车票/机票/行程截图并返回行程草稿 |
 
-当前仍缺 **33 个唯一路由**：
+当前仍缺 **32 个唯一路由**：
 
 - 行程接口：0 个（5 个 `/travel/*` 已于 2026-12-12 补齐）。
 - 背包清单接口：18 个。
-- AI 接口：4 个。
+- AI 接口：3 个（`/ai/parse` 已于 2026-12-12 补齐）。
 - 账单扩展接口：8 个。
 - 邮箱验证码登录：1 个。
 - 推送设备接口：1 个。
@@ -175,17 +176,17 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 - `journal-flutter/lib/pages/charts/controller.dart`
 - `journal-flutter/lib/pages/mission_dashboard/controller.dart`
 
-| 方法 | 缺失接口 | 请求参数 | 用途与替代方案 |
+| 方法 | 接口 | 请求参数 | 用途与替代方案 |
 | --- | --- | --- | --- |
 | GET | `/ai/chat` | `sentence/activityId` | `/ai/format` 失败后的自然语言聊天回复；应校验账本权限并结合 `AIConfig` |
 | GET | `/ai/type` | `sentence` | 根据账单备注推断分类；需要返回客户端可识别的分类结果 |
 | GET | `/ai/judge` | `activityId`，SSE 流 | 当前已有 `/ai/engel/{activityId}` 做消费结构流式解读，可考虑客户端迁移或增加兼容入口 |
-| POST | `/ai/parse` | `multipart/form-data: file` | 识别车票/行程截图，返回 `TripModel` JSON；需要视觉模型或 OCR 管线 |
+| POST | `/ai/parse` | `multipart/form-data: file` | 已补齐；识别车票/行程截图，返回 `TripModel` 草稿 |
 
 实现要求：
 
 - `/ai/chat` 不能直接复用会写账单的 `/ai/format`，否则纯聊天也会误记账。
-- `/ai/parse` 需要单独限制上传大小、文件类型，并防止把上传内容写入公开目录。
+- `/ai/parse` 已限制上传大小与格式，图片只在内存中处理，不写入公开目录。
 - 所有带 `activityId` 的 AI 请求都应执行与账单接口一致的账本归属校验。
 - `/ai/judge` 与 `/ai/engel` 需要确认最终保留哪一个契约，避免两套重复逻辑。
 

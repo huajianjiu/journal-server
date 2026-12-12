@@ -7,6 +7,9 @@ import com.uuorb.journal.annotation.Authorization;
 import com.uuorb.journal.annotation.Log;
 import com.uuorb.journal.annotation.UserId;
 import com.uuorb.journal.controller.vo.Result;
+import com.uuorb.journal.controller.vo.TravelVO;
+import com.uuorb.journal.constant.ResultStatus;
+import com.uuorb.journal.exception.CustomException;
 import com.uuorb.journal.mapper.ExpenseMapper;
 import com.uuorb.journal.model.AIConfig;
 import com.uuorb.journal.model.Activity;
@@ -16,19 +19,27 @@ import com.uuorb.journal.model.User;
 import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.AiService;
 import com.uuorb.journal.service.ExpenseService;
+import com.uuorb.journal.service.TravelImageParseService;
 import com.uuorb.journal.service.UserService;
+import com.uuorb.journal.util.ImageTypeDetector;
+import com.uuorb.journal.util.RedisUtil;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
 import static com.uuorb.journal.constant.ResultStatus.AI_IMAGE_UNAVAILABLE;
+import static com.uuorb.journal.constant.ResultStatus.AI_RATE_LIMITED;
 import static com.uuorb.journal.constant.ResultStatus.AI_TTS_ERROR;
 import static com.uuorb.journal.constant.ResultStatus.NOT_OWN_RESOURCE;
 
@@ -36,6 +47,11 @@ import static com.uuorb.journal.constant.ResultStatus.NOT_OWN_RESOURCE;
 @RestController
 @RequestMapping("/ai")
 public class AIController {
+
+    static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
+    private static final int IMAGE_PARSE_LIMIT_PER_MINUTE = 5;
+    private static final DateTimeFormatter MINUTE_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyyMMddHHmm");
 
     @Resource(name = "deepseek")
     AiService deepSeekService;
@@ -51,6 +67,12 @@ public class AIController {
 
     @Resource
     ExpenseMapper expenseMapper;
+
+    @Resource
+    TravelImageParseService travelImageParseService;
+
+    @Resource
+    RedisUtil redisUtil;
 
     /**
      * 账本归属校验：只有账本创建者或成员才能读写该账本。
@@ -207,6 +229,83 @@ public class AIController {
     Result<String> generateImage(@RequestParam String model, @RequestParam String description,
         @RequestParam String role) {
         return Result.error(AI_IMAGE_UNAVAILABLE);
+    }
+
+    /**
+     * 行程截图只生成草稿，不写数据库。刻意不使用 @Log，避免上传内容进入接口日志。
+     */
+    @Authorization
+    @PostMapping(value = "/parse", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Result<TravelVO> parseTravel(
+        @RequestPart(value = "file", required = false) MultipartFile file,
+        @UserId String userId
+    ) {
+        if (file == null) {
+            return Result.error(ResultStatus.PARAM_VALID.getCode(), "请选择行程截图");
+        }
+        if (file.isEmpty()) {
+            return Result.error(ResultStatus.PARAM_VALID.getCode(), "图片内容为空");
+        }
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            return Result.error(ResultStatus.FILE_TOO_LARGE.getCode(), "图片过大，请压缩后重试");
+        }
+
+        byte[] imageBytes;
+        try {
+            imageBytes = file.getBytes();
+        } catch (IOException e) {
+            log.warn("读取行程图片失败: userId={}", userId);
+            return Result.error(ResultStatus.AI_FORMAT_ERROR.getCode(), "图片读取失败，请重试");
+        }
+        String mimeType = ImageTypeDetector.detectMimeType(imageBytes);
+        if (mimeType == null) {
+            return Result.error(ResultStatus.PARAM_VALID.getCode(),
+                "请选择 JPEG、PNG、GIF 或 WebP 图片");
+        }
+
+        try {
+            checkImageParseRateLimit(userId);
+        } catch (CustomException e) {
+            return Result.error(e.getCustomErrEnum());
+        }
+
+        long startedAt = System.nanoTime();
+        try {
+            TravelVO travel = travelImageParseService.parse(imageBytes, mimeType);
+            log.info("行程图片解析成功: userId={}, size={}, elapsedMs={}",
+                userId, imageBytes.length, elapsedMillis(startedAt));
+            return Result.ok(travel);
+        } catch (CustomException e) {
+            log.info("行程图片解析失败: userId={}, size={}, elapsedMs={}, code={}",
+                userId, imageBytes.length, elapsedMillis(startedAt), e.getCustomErrEnum().getCode());
+            return Result.error(e.getCustomErrEnum());
+        } catch (Exception e) {
+            log.warn("行程图片解析异常: userId={}, size={}, elapsedMs={}, reason={}",
+                userId, imageBytes.length, elapsedMillis(startedAt), e.getClass().getSimpleName());
+            return Result.error(ResultStatus.AI_TRAVEL_PARSE_FAILED);
+        }
+    }
+
+    private void checkImageParseRateLimit(String userId) throws CustomException {
+        String key = "travel:parse:" + userId + ":" + MINUTE_FORMATTER.format(LocalDateTime.now());
+        try {
+            long count = redisUtil.incr(key, 1);
+            if (count == 1) {
+                redisUtil.expire(key, 65);
+            }
+            if (count > IMAGE_PARSE_LIMIT_PER_MINUTE) {
+                throw new CustomException(AI_RATE_LIMITED);
+            }
+        } catch (CustomException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("行程图片限流组件异常: userId={}, reason={}", userId, e.getClass().getSimpleName());
+            throw new CustomException(ResultStatus.AI_TRAVEL_PARSE_FAILED);
+        }
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return (System.nanoTime() - startedAt) / 1_000_000;
     }
 
     @Log

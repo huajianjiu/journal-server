@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -70,7 +71,52 @@ public class DeepSeekUtils {
         assertApiKey();
 
         JSONObject body = buildBody(model, messages, false, jsonMode);
+        return executeChat(body);
+    }
 
+    /**
+     * 视觉对话。图片只以 Base64 data URL 放在本次请求体中，不写入日志或存储。
+     */
+    @SneakyThrows
+    public ChatMessage chatVision(
+        @NonNull String model,
+        @NonNull String systemPrompt,
+        @NonNull byte[] imageBytes,
+        @NonNull String mimeType
+    ) {
+        assertApiKey();
+
+        JSONArray messages = new JSONArray();
+        JSONObject systemMessage = new JSONObject();
+        systemMessage.put("role", "system");
+        systemMessage.put("content", systemPrompt);
+        messages.add(systemMessage);
+
+        JSONArray userContent = new JSONArray();
+        JSONObject promptPart = new JSONObject();
+        promptPart.put("type", "text");
+        promptPart.put("text", "请严格按系统规则识别这张行程图片，只输出要求的 JSON 对象。");
+        userContent.add(promptPart);
+
+        JSONObject imagePart = new JSONObject();
+        imagePart.put("type", "image_url");
+        JSONObject imageUrl = new JSONObject();
+        imageUrl.put("url", "data:" + mimeType + ";base64,"
+            + Base64.getEncoder().encodeToString(imageBytes));
+        imageUrl.put("detail", "high");
+        imagePart.put("image_url", imageUrl);
+        userContent.add(imagePart);
+
+        JSONObject userMessage = new JSONObject();
+        userMessage.put("role", "user");
+        userMessage.put("content", userContent);
+        messages.add(userMessage);
+
+        JSONObject body = buildBody(model, messages, false, true);
+        return executeChat(body);
+    }
+
+    private ChatMessage executeChat(JSONObject body) throws IOException {
         Request request = new Request.Builder().url(chatUrl())
             .post(RequestBody.create(JSON.toJSONString(body), JSON_MEDIA))
             .addHeader("Authorization", "Bearer " + apiKey)
@@ -191,7 +237,7 @@ public class DeepSeekUtils {
      * 组装请求体。注意 fastjson2 的 {@code JSONObject.put()} 返回的是旧值（Map 契约）而不是 this，
      * 不能用链式写法，必须逐条 put。
      */
-    private static JSONObject buildBody(String model, List<ChatMessage> messages, boolean stream, boolean jsonMode) {
+    private static JSONObject buildBody(String model, Object messages, boolean stream, boolean jsonMode) {
         JSONObject body = new JSONObject();
         body.put("model", model);
         body.put("messages", messages);

@@ -5,6 +5,12 @@ server:
 spring:
   application:
     name: journal
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+      # 10 MiB 以内的行程截图全部留在内存，避免容器把上传内容落到临时文件。
+      file-size-threshold: 12MB
   profiles:
       # local：本地开发覆盖（数据源/密钥），文件放在仓库根目录的 config/ 下且被 .gitignore 忽略，
       # Spring Boot 会自动加载 file:./config/application-local.yml，无需任何环境变量。

@@ -46,6 +46,9 @@ public enum ResultStatus {
     AI_TTS_ERROR(806, "语音合成失败"),
     SMS_NOT_CONFIGURED(807, "短信登录未配置"),
     SMS_SEND_FAILED(808, "短信发送失败，请稍后重试"),
+    AI_RATE_LIMITED(809, "操作过于频繁，请稍后再试"),
+    AI_TRAVEL_NOT_RECOGNIZED(405, "未识别到有效行程信息"),
+    AI_TRAVEL_PARSE_FAILED(405, "行程识别失败，请稍后重试"),
 
     GET_OUT(-999, "非法攻击"),
 

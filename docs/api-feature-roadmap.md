@@ -40,7 +40,7 @@
 | AI 角色与特殊规则 | AI 设置、分类规则 | ✅ | 本轮已补 3 个 `/ai-config` 接口 |
 | AI 消费结构解读 | 数据统计页 | ⚠️ | 前端调 `/ai/judge`，后端是 `/ai/engel/{activityId}` |
 | 行程卡片 | 面板 Tab | ✅ | 本轮已补 5 个 `/travel/*` 接口 |
-| 行程图片识别 | 面板上传车票/截图 | ❌ | `/ai/parse` |
+| 行程图片识别 | 面板上传车票/截图 | ✅ | 本轮已补 `/ai/parse`，真实票据识别待验收 |
 | 物品库 | 清单-物品库 | ❌ | 4 个 `/checklist/item/*` 接口 |
 | 清单模板 | 清单-模板库 | ❌ | 5 个 `/checklist/template/*` 接口 |
 | 清单与装箱 | 面板、清单详情 | ❌ | 9 个 `/checklist/trip/*` 接口 |
@@ -361,13 +361,16 @@ travel(
 - 重排接口只更新当前用户 ID 对应的行程。
 - 删除不存在的 ID 行为明确。
 
-### 6.2 车票/行程截图识别：缺失
+### 6.2 车票/行程截图识别：已有
+
+详细技术方案见 [`travel-image-parse-design.md`](./travel-image-parse-design.md)。
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| POST | `/ai/parse` multipart `file` | ❌ |
+| POST | `/ai/parse` multipart `file` | ✅ 本轮补齐 |
 
-输出必须能直接转换为 `TripModel`。建议等行程 CRUD 完成后再接入，避免识别结果没有落库模型。
+接口输出可直接转换为 `TripModel`，用户确认后复用 `/travel/save`。图片只在内存中
+处理，不保存到磁盘或对象存储。
 
 ## 7. 背包清单
 

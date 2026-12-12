@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * 全局异常处理：把异常收敛成统一的 Result 响应体。
@@ -33,6 +34,12 @@ public class GlobalExceptionHandler {
         }
         log.warn("业务异常: code={}, msg={}", status.getCode(), status.getMsg());
         return Result.error(status);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public Result<Void> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException e) {
+        log.warn("上传文件过大: {}", e.getClass().getSimpleName());
+        return Result.error(ResultStatus.FILE_TOO_LARGE.getCode(), "图片过大，请压缩后重试");
     }
 
     @ExceptionHandler(Exception.class)
