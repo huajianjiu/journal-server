@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.ChecklistTemplateMapper">
+
+    <resultMap id="template" type="com.uuorb.journal.model.ChecklistTemplate">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="name" column="name"/>
+        <result property="description" column="description"/>
+        <result property="category" column="category"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, user_id, name, description, category,
+        create_time, update_time, deleted_at
+    </sql>
+
+    <select id="selectByUserId" resultMap="template">
+        SELECT <include refid="columns"/>
+        FROM checklist_template
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+        ORDER BY category ASC, id ASC
+    </select>
+
+    <select id="selectByIdAndUserId" resultMap="template">
+        SELECT <include refid="columns"/>
+        FROM checklist_template
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+        LIMIT 1
+    </select>
+
+    <select id="selectByIdAndUserIdForUpdate" resultMap="template">
+        SELECT <include refid="columns"/>
+        FROM checklist_template
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO checklist_template(
+            user_id, name, description, category
+        )
+        VALUES (
+            #{userId}, #{name}, #{description}, #{category}
+        )
+    </insert>
+
+    <update id="updateInfoByIdAndUserId">
+        UPDATE checklist_template
+        SET name = #{name},
+            description = #{description},
+            category = #{category}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteByIdAndUserId">
+        UPDATE checklist_template
+        SET deleted_at = NOW()
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+</mapper>

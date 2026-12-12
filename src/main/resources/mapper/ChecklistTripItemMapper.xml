@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.ChecklistTripItemMapper">
+
+    <resultMap id="tripItem" type="com.uuorb.journal.model.ChecklistTripItem">
+        <id property="id" column="id"/>
+        <result property="tripId" column="trip_id"/>
+        <result property="itemName" column="item_name"/>
+        <result property="quantity" column="quantity"/>
+        <result property="packed" column="is_packed"/>
+        <result property="indexOrder" column="index_order"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, trip_id, item_name, quantity, is_packed, index_order,
+        create_time, update_time, deleted_at
+    </sql>
+
+    <select id="selectByTripId" resultMap="tripItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_trip_item
+        WHERE trip_id = #{tripId}
+          AND deleted_at IS NULL
+        ORDER BY index_order ASC, id ASC
+    </select>
+
+    <select id="selectByTripIdForUpdate" resultMap="tripItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_trip_item
+        WHERE trip_id = #{tripId}
+          AND deleted_at IS NULL
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="selectByIdAndUserId" resultMap="tripItem">
+        SELECT i.id,
+               i.trip_id,
+               i.item_name,
+               i.quantity,
+               i.is_packed,
+               i.index_order,
+               i.create_time,
+               i.update_time,
+               i.deleted_at
+        FROM checklist_trip_item i
+                 JOIN checklist_trip t ON t.id = i.trip_id
+        WHERE i.id = #{id}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+        LIMIT 1
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO checklist_trip_item(
+            trip_id, item_name, quantity, is_packed, index_order
+        )
+        VALUES (
+            #{tripId}, #{itemName}, #{quantity}, #{packed}, #{indexOrder}
+        )
+    </insert>
+
+    <update id="updateByIdAndUserId">
+        UPDATE checklist_trip_item i
+            JOIN checklist_trip t ON t.id = i.trip_id
+        SET i.item_name = #{item.itemName},
+            i.quantity = #{item.quantity},
+            i.is_packed = #{item.packed},
+            i.index_order = #{item.indexOrder}
+        WHERE i.id = #{item.id}
+          AND i.trip_id = #{item.tripId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+    </update>
+
+    <update id="togglePackedByIdAndUserId">
+        UPDATE checklist_trip_item i
+            JOIN checklist_trip t ON t.id = i.trip_id
+        SET i.is_packed = #{isPacked}
+        WHERE i.id = #{id}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteMissing">
+        UPDATE checklist_trip_item i
+            JOIN checklist_trip t ON t.id = i.trip_id
+        SET i.deleted_at = NOW()
+        WHERE i.trip_id = #{tripId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+        <if test="keepIds != null and keepIds.size() > 0">
+            AND i.id NOT IN
+            <foreach collection="keepIds" item="keepId" open="(" separator="," close=")">
+                #{keepId}
+            </foreach>
+        </if>
+    </update>
+
+    <update id="softDeleteByTripIdAndUserId">
+        UPDATE checklist_trip_item i
+            JOIN checklist_trip t ON t.id = i.trip_id
+        SET i.deleted_at = NOW()
+        WHERE i.trip_id = #{tripId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+    </update>
+</mapper>

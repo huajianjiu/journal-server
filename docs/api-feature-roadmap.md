@@ -42,8 +42,8 @@
 | 行程卡片 | 面板 Tab | ✅ | 本轮已补 5 个 `/travel/*` 接口 |
 | 行程图片识别 | 面板上传车票/截图 | ✅ | 本轮已补 `/ai/parse`，真实票据识别待验收 |
 | 物品库 | 清单-物品库 | ✅ | 本轮已补 4 个 `/checklist/item/*` 接口 |
-| 清单模板 | 清单-模板库 | ❌ | 5 个 `/checklist/template/*` 接口 |
-| 清单与装箱 | 面板、清单详情 | ⚠️ | 清单壳已补齐，物品绑定和装箱待后续 |
+| 清单模板 | 清单-模板库 | ✅ | 5 个 `/checklist/template/*` 接口 |
+| 清单与装箱 | 面板、清单详情 | ✅ | 清单增量更新、装箱、current、删除和实例化已补齐 |
 | 图片上传 | 头像、物品图片、账号 | ✅ | `/qiniu/upload-token` 与七牛直传 |
 | 数据备份/恢复 | 个人中心 | ✅ | 现有账本和账单接口 |
 
@@ -140,6 +140,9 @@ user_device(
 - 账本详情只向创建者或成员返回。
 
 ## 3. 记账与账单
+
+下一模块的完整技术方案见
+[`expense-taxonomy-design.md`](./expense-taxonomy-design.md)。
 
 ### 3.1 手工记账、编辑、删除：已有
 
@@ -404,7 +407,6 @@ checklist_item_library(
   user_id,
   name,
   category,
-  img,
   icon,
   img,
   create_time,
@@ -416,7 +418,10 @@ checklist_item_library(
 物品新增、更新、删除均按 JWT 用户隔离，删除使用软删除。新增返回数据库真实 ID
 和 `createTime`。
 
-### 7.2 清单模板：第二批
+### 7.2 清单模板：已有
+
+剩余背包清单能力的完整方案见
+[`checklist-complete-design.md`](./checklist-complete-design.md)。
 
 前端入口：
 
@@ -424,20 +429,20 @@ checklist_item_library(
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| GET | `/checklist/template/list` | ❌ |
-| POST | `/checklist/template/create` | ❌ |
-| POST | `/checklist/template/update` | ❌ |
-| POST | `/checklist/template/delete/{id}` | ❌ |
-| POST | `/checklist/template/copy/{id}` | ❌ |
+| GET | `/checklist/template/list` | ✅ 本轮补齐 |
+| POST | `/checklist/template/create` | ✅ 本轮补齐 |
+| POST | `/checklist/template/update` | ✅ 本轮补齐 |
+| POST | `/checklist/template/delete/{id}` | ✅ 本轮补齐 |
+| POST | `/checklist/template/copy/{id}` | ✅ 本轮补齐 |
 
-建议数据表：
+已落库数据表：
 
 - `checklist_template`
 - `checklist_template_item`
 
 模板更新包含完整 `itemList`，需要采用事务覆盖明细，并校验所有物品属于当前用户或属于允许共享的系统物品。
 
-### 7.3 清单与装箱：第三批
+### 7.3 清单与装箱：已有
 
 前端入口：
 
@@ -450,11 +455,11 @@ checklist_item_library(
 | GET | `/checklist/trip/detail/current` | ✅ 本轮补齐 |
 | GET | `/checklist/trip/detail/{tripId}` | ✅ 本轮补齐 |
 | POST | `/checklist/trip/create` | ✅ 本轮补齐 |
-| POST | `/checklist/trip/update` | ❌ |
-| POST | `/checklist/trip/delete/{id}` | ❌ |
-| POST | `/checklist/trip/instantiate` | ❌ |
-| POST | `/checklist/trip/toggle?tripItemId={id}&isPacked={bool}` | ❌ |
-| PUT | `/checklist/trip/toggle/{id}` | ❌ |
+| POST | `/checklist/trip/update` | ✅ 本轮补齐 |
+| POST | `/checklist/trip/delete/{id}` | ✅ 本轮补齐 |
+| POST | `/checklist/trip/instantiate` | ✅ 本轮补齐 |
+| POST | `/checklist/trip/toggle?tripItemId={id}&isPacked={bool}` | ✅ 本轮补齐 |
+| PUT | `/checklist/trip/toggle/{id}` | ✅ 本轮补齐 |
 
 数据表：
 
@@ -507,5 +512,4 @@ checklist_item_library(
 “行程 CRUD 与排序”“行程图片识别”和“清单壳与物品库”已于 2026-12-12 完成。
 面板启动清单空态、第一条 current 清单和物品库 CRUD 已可用。
 
-下一批可在“清单模板”和“清单明细/装箱”之间继续：前者依赖已完成的物品库，
-后者需要新增 `checklist_trip_item` 并补齐清单更新、删除、切换 current 和装箱接口。
+背包清单完整能力已完成。后续可进入其他功能批次，或补 Flutter 真机交互验收。

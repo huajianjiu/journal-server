@@ -1,7 +1,10 @@
 package com.uuorb.journal.controller;
 
 import com.uuorb.journal.controller.vo.ChecklistItemVO;
+import com.uuorb.journal.controller.vo.ChecklistTemplateVO;
 import com.uuorb.journal.controller.vo.Result;
+import com.uuorb.journal.controller.vo.TemplateInstantiateVO;
+import com.uuorb.journal.controller.vo.TripChecklistItemVO;
 import com.uuorb.journal.controller.vo.TripChecklistVO;
 import com.uuorb.journal.service.ChecklistService;
 import org.junit.jupiter.api.Test;
@@ -11,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -105,6 +109,49 @@ class ChecklistControllerTest {
         assertEquals(0, deleteResult.getCode());
         assertTrue(listResult.getData().get(0).getUserId().equals("user"));
         verify(service).deleteItem("user", 31);
+    }
+
+    @Test
+    void completeTripRoutesDelegateToService() throws Exception {
+        TripChecklistVO request = trip(12, true);
+        TripChecklistItemVO item = TripChecklistItemVO.builder()
+            .id(31).tripId(12).itemName("身份证").quantity(1).isPacked(true).build();
+        TemplateInstantiateVO instantiate = new TemplateInstantiateVO();
+        instantiate.setSourceTemplateId(5);
+        instantiate.setName("上海出差");
+        when(service.updateTrip("user", request)).thenReturn(request);
+        when(service.toggleTripItem("user", 31, true)).thenReturn(item);
+        when(service.switchCurrentTrip("user", 12)).thenReturn(request);
+        when(service.instantiateTemplate("user", instantiate)).thenReturn(request);
+
+        assertEquals(0, controller.updateTrip("user", request).getCode());
+        assertEquals(0, controller.toggleTripItem("user", 31, true).getCode());
+        assertEquals(0, controller.switchCurrentTrip("user", 12).getCode());
+        assertEquals(0, controller.deleteTrip("user", 12).getCode());
+        assertEquals(0, controller.instantiateTemplate("user", instantiate).getCode());
+    }
+
+    @Test
+    void templateRoutesDelegateToService() throws Exception {
+        ChecklistTemplateVO template = ChecklistTemplateVO.builder()
+            .id(5)
+            .userId("user")
+            .name("周末")
+            .category("旅行")
+            .itemCount(0)
+            .itemList(List.of())
+            .build();
+        when(service.listTemplates("user")).thenReturn(List.of(template));
+        when(service.createTemplate("user", template)).thenReturn(template);
+        when(service.updateTemplate("user", template)).thenReturn(template);
+        when(service.copyTemplate("user", 5, "副本")).thenReturn(template);
+
+        assertEquals(0, controller.listTemplates("user").getCode());
+        assertEquals(0, controller.createTemplate("user", template).getCode());
+        assertEquals(0, controller.updateTemplate("user", template).getCode());
+        assertEquals(0, controller.deleteTemplate("user", 5).getCode());
+        assertEquals(0,
+            controller.copyTemplate("user", 5, Map.of("newTemplateName", "副本")).getCode());
     }
 
     private TripChecklistVO trip(int id, boolean current) {

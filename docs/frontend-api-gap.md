@@ -36,10 +36,10 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | POST | `/ai-config/update/special-config` | 保存分类特殊规则 |
 | POST | `/ai/parse` | 识别车票/机票/行程截图并返回行程草稿 |
 
-当前仍缺 **24 个唯一路由**：
+当前仍缺 **14 个唯一路由**：
 
 - 行程接口：0 个（5 个 `/travel/*` 已于 2026-12-12 补齐）。
-- 背包清单接口：10 个（清单壳与物品库 8 个已补齐）。
+- 背包清单接口：0 个（清单壳、物品库、模板和装箱接口均已补齐）。
 - AI 接口：3 个（`/ai/parse` 已于 2026-12-12 补齐）。
 - 账单扩展接口：8 个。
 - 邮箱验证码登录：1 个。
@@ -130,11 +130,11 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | GET | `/checklist/trip/detail/current` | 无 | 已补齐；无当前清单时返回 `data:null` |
 | GET | `/checklist/trip/detail/{tripId}` | 路径 `tripId` | 已补齐；切换清单详情 |
 | POST | `/checklist/trip/create` | `{"name": string}` | 已补齐；新建清单 |
-| POST | `/checklist/trip/update` | `Trip`，含 `itemList` | 更新清单及物品 |
-| POST | `/checklist/trip/delete/{id}` | 路径 `id` | 删除清单 |
-| POST | `/checklist/trip/instantiate` | `sourceTemplateId/name/itemList` | 从模板创建清单 |
-| POST | `/checklist/trip/toggle?tripItemId={id}&isPacked={bool}` | query | 主面板切换装箱状态 |
-| PUT | `/checklist/trip/toggle/{id}` | 路径 `id` | 清单页切换当前清单 |
+| POST | `/checklist/trip/update` | `Trip`，含 `itemList` | 已补齐；增量更新清单及物品 |
+| POST | `/checklist/trip/delete/{id}` | 路径 `id` | 已补齐；删清单及物品 |
+| POST | `/checklist/trip/instantiate` | `sourceTemplateId/name` | 已补齐；服务端快照实例化 |
+| POST | `/checklist/trip/toggle?tripItemId={id}&isPacked={bool}` | query | 已补齐；单项装箱 |
+| PUT | `/checklist/trip/toggle/{id}` | 路径 `id` | 已补齐；切换当前清单 |
 
 #### 物品库
 
@@ -149,11 +149,11 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 | 方法 | 缺失接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/checklist/template/list` | 无 | 获取模板列表 |
-| POST | `/checklist/template/create` | `name/description/category` | 创建模板 |
-| POST | `/checklist/template/update` | 完整 `ChecklistTemplate`，含 `itemList` | 更新模板及物品 |
-| POST | `/checklist/template/delete/{id}` | 路径 `id` | 删除模板 |
-| POST | `/checklist/template/copy/{id}` | `{"newTemplateName": string}` | 复制模板 |
+| GET | `/checklist/template/list` | 无 | 已补齐；获取模板列表 |
+| POST | `/checklist/template/create` | `name/description/category` | 已补齐；创建模板 |
+| POST | `/checklist/template/update` | 完整 `ChecklistTemplate`，含 `itemList` | 已补齐；更新模板及物品 |
+| POST | `/checklist/template/delete/{id}` | 路径 `id` | 已补齐；删除模板 |
+| POST | `/checklist/template/copy/{id}` | `{"newTemplateName": string}` | 已补齐；复制模板 |
 
 建议表：
 

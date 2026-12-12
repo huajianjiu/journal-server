@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.ChecklistTemplateItemMapper">
+
+    <resultMap id="templateItem" type="com.uuorb.journal.model.ChecklistTemplateItem">
+        <id property="id" column="id"/>
+        <result property="templateId" column="template_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="itemName" column="item_name"/>
+        <result property="category" column="category"/>
+        <result property="img" column="img"/>
+        <result property="quantity" column="quantity"/>
+        <result property="indexOrder" column="index_order"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, template_id, item_id, item_name, category, img, quantity,
+        index_order, create_time, update_time, deleted_at
+    </sql>
+
+    <select id="selectByTemplateId" resultMap="templateItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_template_item
+        WHERE template_id = #{templateId}
+          AND deleted_at IS NULL
+        ORDER BY index_order ASC, id ASC
+    </select>
+
+    <select id="selectByTemplateIdForUpdate" resultMap="templateItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_template_item
+        WHERE template_id = #{templateId}
+          AND deleted_at IS NULL
+        ORDER BY id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="selectByIdAndUserId" resultMap="templateItem">
+        SELECT i.id,
+               i.template_id,
+               i.item_id,
+               i.item_name,
+               i.category,
+               i.img,
+               i.quantity,
+               i.index_order,
+               i.create_time,
+               i.update_time,
+               i.deleted_at
+        FROM checklist_template_item i
+                 JOIN checklist_template t ON t.id = i.template_id
+        WHERE i.id = #{id}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+        LIMIT 1
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO checklist_template_item(
+            template_id, item_id, item_name, category, img, quantity, index_order
+        )
+        VALUES (
+            #{templateId}, #{itemId}, #{itemName}, #{category}, #{img},
+            #{quantity}, #{indexOrder}
+        )
+    </insert>
+
+    <update id="updateByIdAndUserId">
+        UPDATE checklist_template_item i
+            JOIN checklist_template t ON t.id = i.template_id
+        SET i.item_id = #{item.itemId},
+            i.item_name = #{item.itemName},
+            i.category = #{item.category},
+            i.img = #{item.img},
+            i.quantity = #{item.quantity},
+            i.index_order = #{item.indexOrder}
+        WHERE i.id = #{item.id}
+          AND i.template_id = #{item.templateId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteMissing">
+        UPDATE checklist_template_item i
+            JOIN checklist_template t ON t.id = i.template_id
+        SET i.deleted_at = NOW()
+        WHERE i.template_id = #{templateId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+          AND t.deleted_at IS NULL
+        <if test="keepIds != null and keepIds.size() > 0">
+            AND i.id NOT IN
+            <foreach collection="keepIds" item="keepId" open="(" separator="," close=")">
+                #{keepId}
+            </foreach>
+        </if>
+    </update>
+
+    <update id="softDeleteByTemplateIdAndUserId">
+        UPDATE checklist_template_item i
+            JOIN checklist_template t ON t.id = i.template_id
+        SET i.deleted_at = NOW()
+        WHERE i.template_id = #{templateId}
+          AND i.deleted_at IS NULL
+          AND t.user_id = #{userId}
+    </update>
+</mapper>

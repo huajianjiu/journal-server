@@ -16,5 +16,5 @@ public class TripChecklistVO {
     private Integer id;
     private String name;
     private Boolean current;
-    private List<Object> itemList;
+    private List<TripChecklistItemVO> itemList;
 }

@@ -43,6 +43,16 @@
         LIMIT 1
     </select>
 
+    <select id="selectByIdAndUserIdForUpdate" resultMap="checklistTrip">
+        SELECT <include refid="columns"/>
+        FROM checklist_trip
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
     <select id="lockUserRow" resultType="java.lang.Integer">
         SELECT id
         FROM users
@@ -61,4 +71,36 @@
         INSERT INTO checklist_trip(user_id, name, is_current)
         VALUES (#{userId}, #{name}, #{current})
     </insert>
+
+    <update id="updateNameByIdAndUserId">
+        UPDATE checklist_trip
+        SET name = #{name}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="clearCurrentByUserId">
+        UPDATE checklist_trip
+        SET is_current = 0
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="setCurrentByIdAndUserId">
+        UPDATE checklist_trip
+        SET is_current = 1
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteByIdAndUserId">
+        UPDATE checklist_trip
+        SET deleted_at = NOW(),
+            is_current = 0
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
 </mapper>
