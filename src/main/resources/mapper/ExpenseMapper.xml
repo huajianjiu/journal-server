@@ -35,22 +35,77 @@
 
     </select>
 
-    <select id="queryList" resultType="com.uuorb.journal.model.Expense">
+    <sql id="expenseWithUser">
         SELECT expense.*,
-               users.nickname as userNickname,
-               users.avatar_url as userAvatar
+               users.nickname AS userNickname,
+               users.avatar_url AS userAvatar
         FROM expense
                  LEFT JOIN users ON users.user_id = expense.user_id
+    </sql>
+
+    <sql id="accessibleActivityIds">
+        (
+            SELECT activity_id
+            FROM activity
+            WHERE user_id = #{userId}
+            UNION
+            SELECT activity_id
+            FROM activity_user_rel
+            WHERE user_id = #{userId}
+        )
+    </sql>
+
+    <select id="queryList" resultType="com.uuorb.journal.model.Expense">
+        <include refid="expenseWithUser"/>
         WHERE expense.activity_id = #{activityId}
-        ORDER BY expense.expense_time desc
+        <if test="keyword != null and keyword != ''">
+            AND (
+                expense.label LIKE CONCAT('%', #{keyword}, '%')
+                OR expense.type LIKE CONCAT('%', #{keyword}, '%')
+                OR CAST(expense.price AS CHAR) LIKE CONCAT('%', #{keyword}, '%')
+            )
+        </if>
+        ORDER BY expense.expense_time DESC, expense.id DESC
     </select>
 
-<select id="queryListBrief" resultType="com.uuorb.journal.model.EngelExpense">
-    SELECT *
-    FROM expense
-    WHERE expense.activity_id = #{activityId}
-      AND positive = 0
-</select>
+    <select id="queryByType" resultType="com.uuorb.journal.model.Expense">
+        <include refid="expenseWithUser"/>
+        WHERE expense.activity_id = #{activityId}
+          AND TRIM(expense.type) = TRIM(#{type})
+        ORDER BY expense.expense_time DESC, expense.id DESC
+    </select>
+
+    <select id="queryByDate" resultType="com.uuorb.journal.model.Expense">
+        <include refid="expenseWithUser"/>
+        WHERE expense.activity_id = #{activityId}
+          AND DATE(COALESCE(expense.expense_time, expense.create_time)) = #{date}
+        ORDER BY expense.expense_time DESC, expense.id DESC
+    </select>
+
+    <select id="queryAllAccessible" resultType="com.uuorb.journal.model.Expense">
+        <include refid="expenseWithUser"/>
+        WHERE expense.activity_id IN
+        <include refid="accessibleActivityIds"/>
+        ORDER BY expense.expense_time DESC, expense.id DESC
+    </select>
+
+    <update id="updateTypeForAccessibleActivities">
+        UPDATE expense
+        SET type = #{targetType}
+        WHERE type IN
+        <foreach collection="sourceTypes" item="sourceType" open="(" separator="," close=")">
+            #{sourceType}
+        </foreach>
+          AND activity_id IN
+        <include refid="accessibleActivityIds"/>
+    </update>
+
+    <select id="queryListBrief" resultType="com.uuorb.journal.model.EngelExpense">
+        SELECT *
+        FROM expense
+        WHERE expense.activity_id = #{activityId}
+          AND positive = 0
+    </select>
 
     <insert id="insert" keyProperty="id" useGeneratedKeys="true">
         INSERT INTO expense(expense_id, type, price, label, user_id, activity_id,positive,expense_time)

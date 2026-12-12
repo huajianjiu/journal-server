@@ -17,7 +17,7 @@
 --     已存在的表不会被修改，需要改列请显式写 ALTER。
 --   * 表：users / activity / activity_user_rel / expense / user_log / system_config /
 --     travel / checklist_trip / checklist_item_library / checklist_trip_item /
---     checklist_template / checklist_template_item。
+--     checklist_template / checklist_template_item / expense_custom_type。
 --   * model 里的 creatorName / totalExpense / totalIncome / userNickname / userAvatar /
 --     expenseList / userList 等字段是查询时 JOIN / 子查询 / collection 装配出来的，
 --     不是物理列，无需建列。
@@ -255,3 +255,19 @@ CREATE TABLE IF NOT EXISTS `checklist_template_item`
         (`template_id`, `deleted_at`, `index_order`, `id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='背包清单模板物品';
+
+-- 用户自定义账单分类
+CREATE TABLE IF NOT EXISTS `expense_custom_type`
+(
+    `id`          INT AUTO_INCREMENT PRIMARY KEY,
+    `user_id`     VARCHAR(64) NOT NULL,
+    `type_name`   VARCHAR(64) NOT NULL,
+    `type`        VARCHAR(16) NOT NULL COMMENT 'expense / income',
+    `create_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP
+                              ON UPDATE CURRENT_TIMESTAMP,
+    `deleted_at`  DATETIME             DEFAULT NULL,
+    KEY `idx_expense_custom_type_user`
+        (`user_id`, `deleted_at`, `type`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='用户自定义账单分类';

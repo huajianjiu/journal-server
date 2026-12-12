@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.ExpenseTypeMapper">
+
+    <select id="selectByUserId" resultType="com.uuorb.journal.model.ExpenseCustomType">
+        SELECT id, user_id, type_name, type, create_time, update_time, deleted_at
+        FROM expense_custom_type
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+        ORDER BY type ASC, id ASC
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO expense_custom_type(user_id, type_name, type)
+        VALUES (#{userId}, #{typeName}, #{type})
+    </insert>
+
+    <update id="softDeleteByIdAndUserId">
+        UPDATE expense_custom_type
+        SET deleted_at = NOW()
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+</mapper>

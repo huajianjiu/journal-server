@@ -55,7 +55,10 @@ public enum ResultStatus {
     IOS_JWT_INVALID(421, "苹果登录失败"),
     PRIMARY_ID_MISS(422, "未传递主键"),
     FORBID_JOIN_SELF_ACTIVITY(423, "不允许加入自己的活动"),
-    JOIN_REPEAT(424, "已经加入该活动"), OWNER_CANT_EXIT(425,"创建者只能删除账本" );
+    JOIN_REPEAT(424, "已经加入该活动"),
+    OWNER_CANT_EXIT(425, "创建者只能删除账本"),
+    ACTIVITY_NAME_DUPLICATE(426, "账本名称已存在"),
+    EXPENSE_TYPE_DUPLICATE(427, "分类已存在");
 
     ResultStatus(Integer code, String msg) {
         this.code = code;
