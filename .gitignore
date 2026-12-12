@@ -36,3 +36,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 生产密钥 ###
+.env
