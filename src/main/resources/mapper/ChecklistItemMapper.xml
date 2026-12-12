@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.ChecklistItemMapper">
+
+    <resultMap id="checklistItem" type="com.uuorb.journal.model.ChecklistItem">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="name" column="name"/>
+        <result property="category" column="category"/>
+        <result property="icon" column="icon"/>
+        <result property="img" column="img"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, user_id, name, category, icon, img, create_time, update_time, deleted_at
+    </sql>
+
+    <select id="selectByUserId" resultMap="checklistItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_item_library
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+        ORDER BY category ASC, id ASC
+    </select>
+
+    <select id="selectByIdAndUserId" resultMap="checklistItem">
+        SELECT <include refid="columns"/>
+        FROM checklist_item_library
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+        LIMIT 1
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO checklist_item_library(user_id, name, category, icon, img)
+        VALUES (#{userId}, #{name}, #{category}, #{icon}, #{img})
+    </insert>
+
+    <update id="updateByIdAndUserId">
+        UPDATE checklist_item_library
+        SET name = #{name},
+            category = #{category},
+            icon = #{icon},
+            img = #{img}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteByIdAndUserId">
+        UPDATE checklist_item_library
+        SET deleted_at = NOW()
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+</mapper>

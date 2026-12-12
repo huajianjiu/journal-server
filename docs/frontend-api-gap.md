@@ -36,10 +36,10 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | POST | `/ai-config/update/special-config` | 保存分类特殊规则 |
 | POST | `/ai/parse` | 识别车票/机票/行程截图并返回行程草稿 |
 
-当前仍缺 **32 个唯一路由**：
+当前仍缺 **24 个唯一路由**：
 
 - 行程接口：0 个（5 个 `/travel/*` 已于 2026-12-12 补齐）。
-- 背包清单接口：18 个。
+- 背包清单接口：10 个（清单壳与物品库 8 个已补齐）。
 - AI 接口：3 个（`/ai/parse` 已于 2026-12-12 补齐）。
 - 账单扩展接口：8 个。
 - 邮箱验证码登录：1 个。
@@ -57,14 +57,17 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 - `user_log`
 - `system_config`
 - `travel`
+- `checklist_trip`
+- `checklist_item_library`
 
-清单物品、清单模板、自定义账单分类、推送设备仍没有表结构和对应 Mapper。
+清单模板、清单明细、自定义账单分类、推送设备仍没有表结构和对应 Mapper。
 这些功能不能只补 Controller；需要同时补表、Mapper、Service、归属校验、接口测试和迁移脚本。
 
 ## 3. P0：行程与背包清单
 
 “面板”目前是默认 Tab，`MissionController.onInit()` 会立即调用
-`/checklist/trip/detail/current` 和 `/travel/list`，所以缺失接口会直接表现为 App 启动 404。
+`/checklist/trip/detail/current` 和 `/travel/list`。清单壳和当前清单空态已补齐，
+预计冷启动不再出现对应 404。
 
 前端入口：
 
@@ -121,12 +124,12 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 #### 清单行程与物品
 
-| 方法 | 缺失接口 | 请求参数 | 用途 |
+| 方法 | 接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/checklist/trip/list` | 无 | 获取用户的清单列表 |
-| GET | `/checklist/trip/detail/current` | 无 | 获取当前清单，返回 `Trip` |
-| GET | `/checklist/trip/detail/{tripId}` | 路径 `tripId` | 切换清单详情 |
-| POST | `/checklist/trip/create` | `{"name": string}` | 新建清单 |
+| GET | `/checklist/trip/list` | 无 | 已补齐；获取用户的清单列表 |
+| GET | `/checklist/trip/detail/current` | 无 | 已补齐；无当前清单时返回 `data:null` |
+| GET | `/checklist/trip/detail/{tripId}` | 路径 `tripId` | 已补齐；切换清单详情 |
+| POST | `/checklist/trip/create` | `{"name": string}` | 已补齐；新建清单 |
 | POST | `/checklist/trip/update` | `Trip`，含 `itemList` | 更新清单及物品 |
 | POST | `/checklist/trip/delete/{id}` | 路径 `id` | 删除清单 |
 | POST | `/checklist/trip/instantiate` | `sourceTemplateId/name/itemList` | 从模板创建清单 |
@@ -137,10 +140,10 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 | 方法 | 缺失接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/checklist/item/list/all` | 无 | 获取用户物品库 |
-| POST | `/checklist/item/add` | `name/category/img` | 新增物品 |
-| POST | `/checklist/item/update` | `id/name/category/img/createTime` | 更新物品 |
-| POST | `/checklist/item/delete/{id}` | 路径 `id` | 删除物品 |
+| GET | `/checklist/item/list/all` | 无 | 已补齐；获取用户物品库 |
+| POST | `/checklist/item/add` | `name/category/img` | 已补齐；新增物品 |
+| POST | `/checklist/item/update` | `id/name/category/img/createTime` | 已补齐；更新物品 |
+| POST | `/checklist/item/delete/{id}` | 路径 `id` | 已补齐；软删除物品 |
 
 #### 物品模板
 

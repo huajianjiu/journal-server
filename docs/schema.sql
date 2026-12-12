@@ -15,7 +15,8 @@
 -- 说明：
 --   * 脚本幂等：CREATE DATABASE / CREATE TABLE 均带 IF NOT EXISTS，可重复执行；
 --     已存在的表不会被修改，需要改列请显式写 ALTER。
---   * 表：users / activity / activity_user_rel / expense / user_log / system_config / travel。
+--   * 表：users / activity / activity_user_rel / expense / user_log / system_config /
+--     travel / checklist_trip / checklist_item_library。
 --   * model 里的 creatorName / totalExpense / totalIncome / userNickname / userAvatar /
 --     expenseList / userList 等字段是查询时 JOIN / 子查询 / collection 装配出来的，
 --     不是物理列，无需建列。
@@ -164,3 +165,37 @@ CREATE TABLE IF NOT EXISTS `travel`
     KEY `idx_travel_user_order` (`user_id`, `deleted_at`, `index_order`, `id`)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4 COMMENT ='用户行程';
+
+-- 用户背包清单
+CREATE TABLE IF NOT EXISTS `checklist_trip`
+(
+    `id`          INT AUTO_INCREMENT PRIMARY KEY,
+    `user_id`     VARCHAR(64)  NOT NULL,
+    `name`        VARCHAR(128) NOT NULL,
+    `is_current`  TINYINT(1)   NOT NULL DEFAULT 0,
+    `create_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+                               ON UPDATE CURRENT_TIMESTAMP,
+    `deleted_at`  DATETIME              DEFAULT NULL,
+    KEY `idx_checklist_trip_user`
+        (`user_id`, `deleted_at`, `is_current`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='用户背包清单';
+
+-- 用户背包物品库
+CREATE TABLE IF NOT EXISTS `checklist_item_library`
+(
+    `id`          INT AUTO_INCREMENT PRIMARY KEY,
+    `user_id`     VARCHAR(64)   NOT NULL,
+    `name`        VARCHAR(128)  NOT NULL,
+    `category`    VARCHAR(64)   NOT NULL DEFAULT '其它',
+    `icon`        VARCHAR(64)            DEFAULT NULL,
+    `img`         VARCHAR(1024)          DEFAULT NULL,
+    `create_time` DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `update_time` DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                ON UPDATE CURRENT_TIMESTAMP,
+    `deleted_at`  DATETIME               DEFAULT NULL,
+    KEY `idx_checklist_item_user`
+        (`user_id`, `deleted_at`, `category`, `id`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='用户背包物品库';

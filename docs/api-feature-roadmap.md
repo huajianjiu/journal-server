@@ -41,9 +41,9 @@
 | AI 消费结构解读 | 数据统计页 | ⚠️ | 前端调 `/ai/judge`，后端是 `/ai/engel/{activityId}` |
 | 行程卡片 | 面板 Tab | ✅ | 本轮已补 5 个 `/travel/*` 接口 |
 | 行程图片识别 | 面板上传车票/截图 | ✅ | 本轮已补 `/ai/parse`，真实票据识别待验收 |
-| 物品库 | 清单-物品库 | ❌ | 4 个 `/checklist/item/*` 接口 |
+| 物品库 | 清单-物品库 | ✅ | 本轮已补 4 个 `/checklist/item/*` 接口 |
 | 清单模板 | 清单-模板库 | ❌ | 5 个 `/checklist/template/*` 接口 |
-| 清单与装箱 | 面板、清单详情 | ❌ | 9 个 `/checklist/trip/*` 接口 |
+| 清单与装箱 | 面板、清单详情 | ⚠️ | 清单壳已补齐，物品绑定和装箱待后续 |
 | 图片上传 | 头像、物品图片、账号 | ✅ | `/qiniu/upload-token` 与七牛直传 |
 | 数据备份/恢复 | 个人中心 | ✅ | 现有账本和账单接口 |
 
@@ -381,7 +381,9 @@ travel(
 
 因此清单功能拆分时，应保证“当前清单不存在”返回成功和默认空结构，而不是 404。
 
-### 7.1 物品库：建议先做
+### 7.1 物品库：已有
+
+阶段详细方案见 [`checklist-foundation-design.md`](./checklist-foundation-design.md)。
 
 前端入口：
 
@@ -389,12 +391,12 @@ travel(
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| GET | `/checklist/item/list/all` | ❌ |
-| POST | `/checklist/item/add` | ❌ |
-| POST | `/checklist/item/update` | ❌ |
-| POST | `/checklist/item/delete/{id}` | ❌ |
+| GET | `/checklist/item/list/all` | ✅ 本轮补齐 |
+| POST | `/checklist/item/add` | ✅ 本轮补齐 |
+| POST | `/checklist/item/update` | ✅ 本轮补齐 |
+| POST | `/checklist/item/delete/{id}` | ✅ 本轮补齐 |
 
-建议数据表：
+已落库数据表：
 
 ```sql
 checklist_item_library(
@@ -403,12 +405,16 @@ checklist_item_library(
   name,
   category,
   img,
+  icon,
+  img,
   create_time,
-  update_time
+  update_time,
+  deleted_at
 )
 ```
 
-这一组是模板和清单物品的共同依赖，应早于模板功能。
+物品新增、更新、删除均按 JWT 用户隔离，删除使用软删除。新增返回数据库真实 ID
+和 `createTime`。
 
 ### 7.2 清单模板：第二批
 
@@ -440,17 +446,17 @@ checklist_item_library(
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| GET | `/checklist/trip/list` | ❌ |
-| GET | `/checklist/trip/detail/current` | ❌ |
-| GET | `/checklist/trip/detail/{tripId}` | ❌ |
-| POST | `/checklist/trip/create` | ❌ |
+| GET | `/checklist/trip/list` | ✅ 本轮补齐 |
+| GET | `/checklist/trip/detail/current` | ✅ 本轮补齐 |
+| GET | `/checklist/trip/detail/{tripId}` | ✅ 本轮补齐 |
+| POST | `/checklist/trip/create` | ✅ 本轮补齐 |
 | POST | `/checklist/trip/update` | ❌ |
 | POST | `/checklist/trip/delete/{id}` | ❌ |
 | POST | `/checklist/trip/instantiate` | ❌ |
 | POST | `/checklist/trip/toggle?tripItemId={id}&isPacked={bool}` | ❌ |
 | PUT | `/checklist/trip/toggle/{id}` | ❌ |
 
-建议数据表：
+数据表：
 
 - `checklist_trip`
 - `checklist_trip_item`
@@ -458,6 +464,7 @@ checklist_item_library(
 约束：
 
 - 每个用户最多一个 `is_current=true` 的清单。
+- 本条已实现：第一条清单在同事务中锁定 `users` 行后自动设为 current。
 - 切换当前清单时在同一事务中清理旧当前清单。
 - 模板实例化需要复制模板明细快照，后续模板变化不能反向影响已创建清单。
 - 两条 toggle 路由复用同一 Service，避免状态语义分叉。
@@ -497,8 +504,8 @@ checklist_item_library(
 
 ## 10. 当前优先决策
 
-批次 A“行程 CRUD 与排序”已于 2026-12-12 完成，下一步从“清单读模型与启动空态”
-开始即可。
+“行程 CRUD 与排序”“行程图片识别”和“清单壳与物品库”已于 2026-12-12 完成。
+面板启动清单空态、第一条 current 清单和物品库 CRUD 已可用。
 
-下一批优先补齐 `/checklist/trip/*` 的 3 个启动读接口，使面板冷启动不再出现清单
-相关 404；随后再按批次 C-E 完成物品库、模板和装箱流程。
+下一批可在“清单模板”和“清单明细/装箱”之间继续：前者依赖已完成的物品库，
+后者需要新增 `checklist_trip_item` 并补齐清单更新、删除、切换 current 和装箱接口。
