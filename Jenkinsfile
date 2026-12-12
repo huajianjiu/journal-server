@@ -10,7 +10,7 @@ pipeline {
 
     environment {
         REGISTRY_HOST = 'ccr.ccs.tencentyun.com'
-        IMAGE_REPOSITORY = 'ccr.ccs.tencentyun.com/jiyun-walnut/journal-server'
+        IMAGE_REPOSITORY = 'ccr.ccs.tencentyun.com/jiyun-walnut/jiyun-walnut-api'
         PROD_DEPLOY_HOST = '62.234.16.157'
         PROD_DEPLOY_HOST_KEY_ALIAS = '192.168.192.206'
         PROD_DEPLOY_USER = 'journal-deploy'
@@ -25,7 +25,7 @@ pipeline {
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
-                    env.IMAGE_TAG = "prod-${env.BUILD_NUMBER}-${env.GIT_SHORT}"
+                    env.IMAGE_TAG = "journal-prod-${env.BUILD_NUMBER}-${env.GIT_SHORT}"
                     env.IS_MAIN = sh(
                         script: "git branch -r --contains HEAD | grep -q 'origin/main' && echo true || echo false",
                         returnStdout: true

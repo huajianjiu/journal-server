@@ -5,7 +5,8 @@
 ## 拓扑
 
 - Jenkins：复用现有 NAS Jenkins。
-- 镜像：`ccr.ccs.tencentyun.com/jiyun-walnut/journal-server`。
+- 镜像：复用 `ccr.ccs.tencentyun.com/jiyun-walnut/jiyun-walnut-api`，使用独立
+  `journal-prod-*` 标签。
 - 应用容器：`journal-api`，只监听 `127.0.0.1:18082`。
 - 数据层：复用服务器现有 `jiyun-walnut-prod` 项目的 MySQL/Redis。
 - MySQL：独立数据库 `journal`，独立账号 `journal_app`。
@@ -46,7 +47,7 @@
 Jenkins 构建不可变标签：
 
 ```text
-prod-<BUILD_NUMBER>-<12位Git SHA>
+journal-prod-<BUILD_NUMBER>-<12位Git SHA>
 ```
 
 服务器受限入口只接受：

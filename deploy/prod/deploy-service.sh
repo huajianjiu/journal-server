@@ -7,13 +7,13 @@ readonly lock_file="${service_dir}/.deploy.lock"
 readonly service="${1:-}"
 readonly image_tag="${2:-}"
 readonly image_variable='JOURNAL_API_IMAGE'
-readonly image_repository='ccr.ccs.tencentyun.com/jiyun-walnut/journal-server'
+readonly image_repository='ccr.ccs.tencentyun.com/jiyun-walnut/jiyun-walnut-api'
 
 if [[ "$service" != 'journal-api' ]]; then
   echo "Unsupported service: ${service}" >&2
   exit 64
 fi
-if [[ ! "$image_tag" =~ ^prod-[0-9]+-[0-9a-f]{12}$ ]]; then
+if [[ ! "$image_tag" =~ ^journal-prod-[0-9]+-[0-9a-f]{12}$ ]]; then
   echo "Invalid immutable production image tag: ${image_tag}" >&2
   exit 64
 fi

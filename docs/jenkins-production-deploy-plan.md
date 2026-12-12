@@ -164,7 +164,7 @@ Jenkins 可复用：
 
 需要新增：
 
-- 新 TCR 镜像仓库，例如 `.../journal-server`。
+- 复用现有 `.../jiyun-walnut-api` TCR 仓库，并使用独立 `journal-prod-*` 标签。
 - 新生产部署 SSH 凭据，或者复用现有 SSH 凭据但配置独立的 `authorized_keys` restricted command。
 - 确认远程账号只允许 `registry-login` 和 `deploy journal-api <tag>`。
 
