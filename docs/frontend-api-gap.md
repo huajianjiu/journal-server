@@ -40,12 +40,13 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | GET | `/expense/list/{activityId}/type|date` | 按分类/日期筛选账单 |
 | GET | `/expense/all` | 当前用户可访问账本的全部账单 |
 | GET/POST | `/expense/merge*` | 分类合并建议与执行 |
+| GET | `/ai/asr/session` | 为聊天实时语音签发短期 Qwen ASR Token |
 
-当前仍缺 **6 个唯一路由**：
+当前仍缺 **3 个唯一路由**：
 
 - 行程接口：0 个（5 个 `/travel/*` 已于 2026-12-12 补齐）。
 - 背包清单接口：0 个（清单壳、物品库、模板和装箱接口均已补齐）。
-- AI 接口：3 个（`/ai/parse` 已于 2026-12-12 补齐）。
+- AI 接口：0 个（`/ai/parse`、`/ai/type`、`/ai/chat` 和 `/ai/judge` 均已补齐）。
 - 账单扩展接口：0 个（分类、检索、筛选、汇总和合并已补齐）。
 - 邮箱验证码登录：1 个。
 - 推送设备接口：1 个。
@@ -190,7 +191,7 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 | 方法 | 接口 | 请求参数 | 用途与替代方案 |
 | --- | --- | --- | --- |
-| GET | `/ai/chat` | `sentence/activityId` | `/ai/format` 失败后的自然语言聊天回复；应校验账本权限并结合 `AIConfig` |
+| GET | `/ai/chat` | `sentence/activityId` | 已补齐；`/ai/format` 业务失败后的无状态聊天，校验账本权限并应用 `AIConfig` |
 | GET | `/ai/type` | `sentence` | 已补齐；只返回内置或当前用户自定义分类 |
 | GET | `/ai/judge` | `activityId`，SSE 流 | 已补齐，与 `/ai/engel/{activityId}` 共用流式实现 |
 | POST | `/ai/parse` | `multipart/form-data: file` | 已补齐；识别车票/行程截图，返回 `TripModel` 草稿 |
@@ -291,7 +292,7 @@ Apple 登录不建议在本轮业务能力补齐中优先实现。
 
 1. **启动 404 清零**：行程 5 个接口 + 清单读接口 + 清单 CRUD。
 2. **面板可用闭环**：物品库、模板、模板实例化、装箱状态、行程 AI 图片识别。
-3. **记账核心闭环**：`/ai/chat`、`/ai/type`、账单关键字过滤。
+3. **记账核心闭环**：已完成 `/ai/chat`、`/ai/type` 和账单关键字过滤。
 4. **账单扩展**：自定义分类、按类型/日期查询、全部账单、智能合并。
 5. **辅助能力**：邮箱登录决策、推送设备注册、小票与桑基图接口。
 6. **兼容清理**：处理 `/ai/judge` 与 `/ai/engel` 的重复契约，删除或明确保留遗留登录接口。

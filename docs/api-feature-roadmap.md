@@ -29,7 +29,8 @@
 | 创建、修改、退出账本 | 创建/加入账本页 | ✅ | 无 |
 | 手工记账与账单编辑 | 记账弹窗、账单详情 | ✅ | 无 |
 | AI 记账 | 首页记账页 | ✅ | `/ai/format` 可用 |
-| AI 自然语言兜底聊天 | 首页记账页 | ❌ | `/ai/chat` |
+| AI 自然语言兜底聊天 | 首页记账页 | ✅ | `/ai/chat` 使用用户 AI 人设，按用户限流且不写账单 |
+| 实时语音识别 | AI聊天与旅行面板 | ✅ | 阿里云百炼 `qwen3-asr-flash-realtime`，后端仅签发临时 Token |
 | 自动分类 | 账单编辑 | ✅ | `/ai/type` 已支持内置与自定义分类 |
 | 账单关键字搜索 | 当前账本账单列表 | ✅ | 本轮已补 keyword 分页筛选 |
 | 自定义分类 | 记账分类选择器 | ✅ | 3 个自定义分类接口已补齐 |
@@ -282,11 +283,13 @@ expense_custom_type(
 | GET | `/ai/praise/advance?sentence={text}&activityId={id}` | ✅ |
 | GET | `/ai/tts?sentence={text}&activityId={id}` | ✅ |
 
-### 5.3 AI 兜底聊天与自动分类：缺失
+### 5.3 AI 兜底聊天与自动分类：已有
+
+AI 对话兜底模块方案见 [`ai-chat-design.md`](./ai-chat-design.md)。
 
 | 方法 | 路径 | 用途 | 状态 |
 | --- | --- | --- | --- |
-| GET | `/ai/chat?sentence={text}&activityId={id}` | 结构化记账失败后的纯聊天 | ❌ |
+| GET | `/ai/chat?sentence={text}&activityId={id}` | 结构化记账失败后的纯聊天 | ✅ |
 | GET | `/ai/type?sentence={text}` | 根据备注推断账单分类 | ✅ |
 
 实现边界：
@@ -512,5 +515,5 @@ checklist_item_library(
 
 ## 10. 当前优先决策
 
-行程 CRUD、图片识别、背包清单完整能力和账单分类/检索/汇总已于 2026-12-12 完成。
-后续可进入 AI 兜底聊天、推送设备、邮箱登录或其他产品功能批次，并补 Flutter 真机验收。
+行程 CRUD、图片识别、背包清单完整能力、账单分类/检索/汇总和 AI 对话兜底已完成。
+后续可进入推送设备、邮箱登录或其他产品功能批次，并补 Flutter 真机验收。
