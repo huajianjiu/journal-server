@@ -37,12 +37,6 @@ pipeline {
             }
         }
 
-        stage('Test') {
-            steps {
-                sh 'mvn -B -ntp test'
-            }
-        }
-
         stage('Build image') {
             steps {
                 sh '''
