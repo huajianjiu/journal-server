@@ -12,7 +12,7 @@
 - MySQL：独立数据库 `journal`，独立账号 `journal_app`。
 - Redis：现有实例 DB 3。
 - Docker 网络：加入现有外部网络 `walnut-prod-net`。
-- HTTPS：宝塔 Nginx 将 `journal.uuorb.com/api/` 代理到 `127.0.0.1:18082/api/`。
+- HTTPS：宝塔 Nginx 将 `journal.jishicode.com/api/` 代理到 `127.0.0.1:18082/api/`。
 
 ## 首次准备
 
@@ -31,7 +31,7 @@
 
 5. 确认 `walnut-prod-net` 存在且 MySQL/Redis 服务名分别为 `mysql`、`redis`。
 6. 安装 `jenkins-deploy-entrypoint.sh` 为 `journal-deploy` 用户的受限 SSH command。
-7. 配置 `journal.uuorb.com` 的 Nginx 和证书。
+7. 配置 `journal.jishicode.com` 的 Nginx 和证书。
 
 ## 数据库迁移
 

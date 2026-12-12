@@ -1,7 +1,7 @@
 server {
     listen 80;
     listen [::]:80;
-    server_name journal.uuorb.com;
+    server_name journal.jishicode.com;
     return 301 https://$host$request_uri;
 }
 
@@ -9,7 +9,7 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;
-    server_name journal.uuorb.com;
+    server_name journal.jishicode.com;
 
     ssl_certificate REPLACE_WITH_FULLCHAIN_PATH;
     ssl_certificate_key REPLACE_WITH_PRIVATE_KEY_PATH;

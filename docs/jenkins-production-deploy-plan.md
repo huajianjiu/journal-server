@@ -22,7 +22,7 @@
 - Dockerfile 没有健康检查、非 root 用户和 OOM 立即退出参数。
 - 生产环境变量模板缺少 Qwen/DashScope 实时语音配置。
 - `docs/schema.sql` 只在全新 MySQL 数据目录初始化，不能用于已有数据库的持续升级。
-- `journal.uuorb.com` 当前返回 502。
+- `journal.jishicode.com` 已解析到生产服务器 `62.234.16.157`，待配置独立 Nginx 站点与证书。
 - Flutter 当前 `baseUrl` 仍指向本地地址，正式包需要切换到生产域名。
 - 部署相关文件目前仍未提交。
 
@@ -40,7 +40,7 @@ NAS Jenkins
   -> docker compose 只更新 journal-api
 
 宝塔 Nginx
-  -> https://journal.uuorb.com/api/
+  -> https://journal.jishicode.com/api/
   -> 127.0.0.1:18082/api/
   -> journal-api:5666
 
@@ -122,7 +122,7 @@ deploy/prod/nginx-journal.conf.example
 - `docker-compose.yml`：明确是本地开发模板，避免误当生产部署文件。
 - `.env.example`：补 `DASHSCOPE_API_KEY`、`DASHSCOPE_WORKSPACE_ID`。
 - `application-prod.yml`：确认 Qwen 实时语音配置可由环境变量覆盖。
-- Flutter 生产构建使用 `https://journal.uuorb.com/api`。
+- Flutter 生产构建使用 `https://journal.jishicode.com/api`。
 
 ## 6. Jenkins 配置
 
@@ -185,7 +185,7 @@ Jenkins 可复用：
 
 ## 8. Nginx 与 HTTPS
 
-为 `journal.uuorb.com` 配置：
+为 `journal.jishicode.com` 配置：
 
 ```nginx
 location /api/ {
@@ -208,7 +208,7 @@ location /api/ {
 - `proxy_buffering off` 用于 AI SSE 流式接口。
 - `client_max_body_size 12m` 用于行程截图 multipart 上传。
 - `X-Forwarded-For` 用于短信和 AI 接口的 IP 频控。
-- `journal.uuorb.com` 当前已有 Nginx 502，需要确认旧 site 并替换反代目标，不要新增重复站点。
+- `journal.jishicode.com` 已解析到本机，需要配置独立 Nginx 站点与证书。
 - 检查证书是否有效，并先执行 `nginx -t` 再 reload。
 
 ## 9. 环境变量
@@ -260,7 +260,7 @@ GET /api/system/version
 
 - 容器处于 healthy。
 - Spring Boot 日志出现 `Started JournalApplication`。
-- `journal.uuorb.com/api/system/version` 返回 200。
+- `journal.jishicode.com/api/system/version` 返回 200。
 - 未带 Token 请求受保护接口返回业务鉴权错误，而不是 502。
 
 ## 12. 上线顺序
@@ -269,7 +269,7 @@ GET /api/system/version
 2. 接入 Flyway，验证空库初始化和已有库迁移。
 3. 在服务器创建数据库、网络、目录和 Secrets。
 4. 手工部署首个镜像，验证容器和日志。
-5. 配置 `journal.uuorb.com` Nginx/HTTPS，解决当前 502。
+5. 配置 `journal.jishicode.com` Nginx/HTTPS。
 6. 建立 Jenkins 发布 Job。
 7. 验证一次完整 Jenkins 发布和一次镜像回滚。
 8. Flutter 切换生产 Base URL 后进行真机验收。
@@ -278,7 +278,7 @@ GET /api/system/version
 
 - 生产服务器是否就是 `62.234.16.157` / ZeroTier `192.168.192.206`。
 - 是否同意 Journal 复用现有 MySQL/Redis，而不是启动第二套容器。
-- 域名是否固定为 `journal.uuorb.com`。
+- 域名固定为 `journal.jishicode.com`。
 - 端口是否使用 `18082`。
 - TCR 镜像仓库使用哪个命名空间和仓库名。
 - 是否现在先接 Flyway，还是首次上线前单独处理迁移。
