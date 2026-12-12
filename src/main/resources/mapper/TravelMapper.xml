@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.uuorb.journal.mapper.TravelMapper">
+
+    <resultMap id="travel" type="com.uuorb.journal.model.Travel">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="type" column="type"/>
+        <result property="status" column="status"/>
+        <result property="transportNumber" column="transport_number"/>
+        <result property="transportDuration" column="transport_duration"/>
+        <result property="depCity" column="dep_city"/>
+        <result property="depStation" column="dep_station"/>
+        <result property="depTime" column="dep_time"/>
+        <result property="depDate" column="dep_date"/>
+        <result property="depGate" column="dep_gate"/>
+        <result property="arrCity" column="arr_city"/>
+        <result property="arrStation" column="arr_station"/>
+        <result property="arrTime" column="arr_time"/>
+        <result property="dayDiff" column="day_diff"/>
+        <result property="seatClass" column="seat_class"/>
+        <result property="seatDetail" column="seat_detail"/>
+        <result property="remark" column="remark"/>
+        <result property="indexOrder" column="index_order"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <sql id="columns">
+        id,
+        user_id,
+        type,
+        status,
+        transport_number,
+        transport_duration,
+        dep_city,
+        dep_station,
+        dep_time,
+        dep_date,
+        dep_gate,
+        arr_city,
+        arr_station,
+        arr_time,
+        day_diff,
+        seat_class,
+        seat_detail,
+        remark,
+        index_order,
+        create_time,
+        update_time,
+        deleted_at
+    </sql>
+
+    <select id="selectByUserId" resultMap="travel">
+        SELECT <include refid="columns"/>
+        FROM travel
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+        ORDER BY index_order ASC, id ASC
+    </select>
+
+    <select id="selectByIdAndUserId" resultMap="travel">
+        SELECT <include refid="columns"/>
+        FROM travel
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+        LIMIT 1
+    </select>
+
+    <select id="selectMaxIndexOrder" resultType="java.lang.Integer">
+        SELECT MAX(index_order)
+        FROM travel
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+    </select>
+
+    <select id="selectActiveIdsForUpdate" resultType="java.lang.Integer">
+        SELECT id
+        FROM travel
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+        ORDER BY id
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO travel(user_id,
+                           type,
+                           status,
+                           transport_number,
+                           transport_duration,
+                           dep_city,
+                           dep_station,
+                           dep_time,
+                           dep_date,
+                           dep_gate,
+                           arr_city,
+                           arr_station,
+                           arr_time,
+                           day_diff,
+                           seat_class,
+                           seat_detail,
+                           remark,
+                           index_order)
+        VALUES (#{userId},
+                #{type},
+                #{status},
+                #{transportNumber},
+                #{transportDuration},
+                #{depCity},
+                #{depStation},
+                #{depTime},
+                #{depDate},
+                #{depGate},
+                #{arrCity},
+                #{arrStation},
+                #{arrTime},
+                #{dayDiff},
+                #{seatClass},
+                #{seatDetail},
+                #{remark},
+                #{indexOrder})
+    </insert>
+
+    <update id="updateByIdAndUserId">
+        UPDATE travel
+        SET type = #{type},
+            status = #{status},
+            transport_number = #{transportNumber},
+            transport_duration = #{transportDuration},
+            dep_city = #{depCity},
+            dep_station = #{depStation},
+            dep_time = #{depTime},
+            dep_date = #{depDate},
+            dep_gate = #{depGate},
+            arr_city = #{arrCity},
+            arr_station = #{arrStation},
+            arr_time = #{arrTime},
+            day_diff = #{dayDiff},
+            seat_class = #{seatClass},
+            seat_detail = #{seatDetail},
+            remark = #{remark}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="softDeleteByIdAndUserId">
+        UPDATE travel
+        SET deleted_at = NOW()
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="updateOrder">
+        UPDATE travel
+        SET index_order = CASE id
+            <foreach collection="items" item="item">
+                WHEN #{item.id} THEN #{item.indexOrder}
+            </foreach>
+            ELSE index_order
+            END
+        WHERE user_id = #{userId}
+          AND deleted_at IS NULL
+          AND id IN
+          <foreach collection="items" item="item" open="(" separator="," close=")">
+              #{item.id}
+          </foreach>
+    </update>
+</mapper>

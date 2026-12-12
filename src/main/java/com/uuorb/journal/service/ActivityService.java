@@ -10,7 +10,10 @@ import jakarta.annotation.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ActivityService {
@@ -73,6 +76,21 @@ public class ActivityService {
 
     public List<Activity> queryJoinedActivityList(Activity activity) {
         return mapper.queryJoinedActivityList(activity);
+    }
+
+    public List<Activity> queryAllActivityList(Activity activity) {
+        List<Activity> result = new ArrayList<>(querySelfActivityList(activity));
+        Set<String> activityIds = new HashSet<>();
+        for (Activity item : result) {
+            activityIds.add(item.getActivityId());
+        }
+
+        for (Activity item : queryJoinedActivityList(activity)) {
+            if (activityIds.add(item.getActivityId())) {
+                result.add(item);
+            }
+        }
+        return result;
     }
 
     public Integer update(Activity activity) {

@@ -10,12 +10,15 @@ import com.uuorb.journal.controller.vo.ChartsDataNode;
 import com.uuorb.journal.controller.vo.Result;
 import com.uuorb.journal.mapper.ChartsMapper;
 import com.uuorb.journal.model.Expense;
+import com.uuorb.journal.model.Activity;
+import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.ExpenseService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,6 +28,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @Slf4j
@@ -36,6 +42,8 @@ public class ChartsController {
     ChartsMapper chartsMapper;
     @Resource
     ExpenseService expenseService;
+    @Resource
+    ActivityService activityService;
 
     public static List<String> daysOfWeek() {
         LocalDate today = LocalDate.now();
@@ -124,6 +132,64 @@ public class ChartsController {
         List<ChartsDataNode> chartsDataNodes = chartsMapper.queryGroupByType(activityId);
 
         return Result.ok(chartsDataNodes);
+    }
+
+    @Authorization
+    @GetMapping("/weekly/lastWeek/{activityId}")
+    Result getLastWeekCharts(
+            @PathVariable("activityId") String activityId,
+            @UserId String userId
+    ) {
+        Result<Void> permissionError = checkPermission(activityId, userId);
+        if (permissionError != null) {
+            return permissionError;
+        }
+
+        getInfo(activityId);
+        List<ChartsDataNode> data = new ArrayList<>(chartsMapper.queryLastWeek(activityId));
+        List<String> days = Arrays.asList("周一", "周二", "周三", "周四", "周五", "周六", "周日");
+        for (String day : days) {
+            if (data.stream().noneMatch(item -> day.equals(item.getName()))) {
+                ChartsDataNode missing = new ChartsDataNode();
+                missing.setName(day);
+                missing.setValue(BigDecimal.ZERO);
+                data.add(missing);
+            }
+        }
+        data.sort(Comparator.comparing(item -> days.indexOf(item.getName())));
+        return Result.ok(data);
+    }
+
+    @Authorization
+    @GetMapping("/calendar/{activityId}")
+    Result getCalendar(
+            @PathVariable("activityId") String activityId,
+            @RequestParam("month") String month,
+            @UserId String userId
+    ) {
+        Result<Void> permissionError = checkPermission(activityId, userId);
+        if (permissionError != null) {
+            return permissionError;
+        }
+
+        YearMonth yearMonth;
+        try {
+            yearMonth = YearMonth.parse(month);
+        } catch (DateTimeParseException e) {
+            return Result.paramValidError("month 格式应为 yyyy-MM");
+        }
+
+        LocalDateTime startTime = yearMonth.atDay(1).atStartOfDay();
+        LocalDateTime endTime = yearMonth.plusMonths(1).atDay(1).atStartOfDay();
+        return Result.ok(chartsMapper.queryCalendar(activityId, startTime, endTime));
+    }
+
+    private Result<Void> checkPermission(String activityId, String userId) {
+        Activity query = Activity.builder().activityId(activityId).userId(userId).build();
+        if (!activityService.hasQueryPermission(query)) {
+            return Result.error(com.uuorb.journal.constant.ResultStatus.NOT_OWN_RESOURCE);
+        }
+        return null;
     }
 
     @Log

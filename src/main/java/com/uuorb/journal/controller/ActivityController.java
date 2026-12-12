@@ -54,6 +54,16 @@ public class ActivityController {
         return Result.ok(service.querySelfActivityList(query));
     }
 
+    /**
+     * 获取当前用户可见的全部账本（自己创建的 + 已加入的）。
+     */
+    @Authorization
+    @GetMapping("/list/all")
+    Result getAllActivityList(@UserId String userId) {
+        Activity query = Activity.builder().userId(userId).build();
+        return Result.ok(service.queryAllActivityList(query));
+    }
+
 
     @Authorization
     @GetMapping("/search/{activityId}")

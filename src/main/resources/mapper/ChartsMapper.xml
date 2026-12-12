@@ -60,4 +60,36 @@
         GROUP BY type
 #         ORDER BY DAYOFWEEK(create_time);
     </select>
+
+    <select id="queryLastWeek" resultType="com.uuorb.journal.controller.vo.ChartsDataNode">
+        SELECT CASE
+                   WHEN DAYOFWEEK(create_time) = 2 THEN '周一'
+                   WHEN DAYOFWEEK(create_time) = 3 THEN '周二'
+                   WHEN DAYOFWEEK(create_time) = 4 THEN '周三'
+                   WHEN DAYOFWEEK(create_time) = 5 THEN '周四'
+                   WHEN DAYOFWEEK(create_time) = 6 THEN '周五'
+                   WHEN DAYOFWEEK(create_time) = 7 THEN '周六'
+                   WHEN DAYOFWEEK(create_time) = 1 THEN '周日'
+                   END               AS NAME,
+               IFNULL(SUM(price), 0) AS VALUE
+        FROM expense
+        WHERE activity_id = #{activityId}
+          AND create_time >= DATE_SUB(DATE_SUB(NOW(), INTERVAL 1 WEEK), INTERVAL 1 WEEK)
+          AND create_time &lt; DATE_SUB(NOW(), INTERVAL 1 WEEK)
+          AND positive = 0
+        GROUP BY DAYOFWEEK(create_time)
+        ORDER BY DAYOFWEEK(create_time)
+    </select>
+
+    <select id="queryCalendar" resultType="com.uuorb.journal.controller.vo.DailyStatsNode">
+        SELECT DATE_FORMAT(COALESCE(expense_time, create_time), '%Y-%m-%d') AS date,
+               COALESCE(SUM(CASE WHEN positive = 0 THEN price ELSE 0 END), 0) AS expense,
+               COALESCE(SUM(CASE WHEN positive = 1 THEN price ELSE 0 END), 0) AS income
+        FROM expense
+        WHERE activity_id = #{activityId}
+          AND COALESCE(expense_time, create_time) &gt;= #{startTime}
+          AND COALESCE(expense_time, create_time) &lt; #{endTime}
+        GROUP BY DATE(COALESCE(expense_time, create_time))
+        ORDER BY DATE(COALESCE(expense_time, create_time))
+    </select>
 </mapper>
