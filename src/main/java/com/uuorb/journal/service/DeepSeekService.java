@@ -18,7 +18,10 @@ import org.springframework.stereotype.Service;
 import java.io.OutputStream;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * DeepSeek 实现（替代原 KimiService）。
@@ -55,6 +58,10 @@ public class DeepSeekService implements AiService {
 
     static final String ENGEL_PROMPT = "帮我计算恩格尔系数，并给出简短点评。";
 
+    static final String TYPE_PROMPT = "你是账单分类器。只输出一个 JSON 对象，不要输出解释或代码块。"
+        + "JSON 结构：{\"type\":\"分类名\"}。只能从候选分类中选择一个，不得创造新分类。"
+        + "无法判断时选择“其他”；如果不存在“其他”，返回 {\"type\":\"\"}。";
+
     @Override
     public Expense formatExpense(String naturalSentence) {
         String now = LocalDateTimeUtil.formatNormal(LocalDateTime.now());
@@ -67,6 +74,43 @@ public class DeepSeekService implements AiService {
             return JSON.parseObject(chat.getContent(), Expense.class);
         } catch (Exception e) {
             log.error("记账结构化失败: {}, {}", naturalSentence, e.getMessage());
+            return null;
+        }
+    }
+
+    @Override
+    public String inferExpenseType(String naturalSentence, List<String> categories) {
+        if (CollUtil.isEmpty(categories)) {
+            return null;
+        }
+        String categoryText = String.join("、", categories);
+        List<ChatMessage> messages = CollUtil.newArrayList(
+            new ChatMessage(RoleEnum.system.name(),
+                TYPE_PROMPT + "候选分类：" + categoryText),
+            new ChatMessage(RoleEnum.user.name(), naturalSentence));
+        try {
+            ChatMessage chat = deepSeekUtils.chat(model, messages, true);
+            String selected = JSON.parseObject(chat.getContent()).getString("type");
+            if (selected == null || selected.trim().isEmpty()) {
+                return null;
+            }
+
+            Map<String, String> normalizedCategories = new LinkedHashMap<>();
+            for (String category : categories) {
+                normalizedCategories.put(
+                    category.trim().toLowerCase(Locale.ROOT),
+                    category
+                );
+            }
+            String matched = normalizedCategories.get(
+                selected.trim().toLowerCase(Locale.ROOT)
+            );
+            if (matched != null) {
+                return matched;
+            }
+            return normalizedCategories.get("其他");
+        } catch (Exception e) {
+            log.error("账单智能分类失败: {}, {}", naturalSentence, e.getMessage());
             return null;
         }
     }

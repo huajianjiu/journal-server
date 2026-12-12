@@ -11,6 +11,8 @@ public interface AiService {
 
     Expense formatExpense(String naturalSentence);
 
+    String inferExpenseType(String naturalSentence, List<String> categories);
+
     String praise(String sentence);
 
     String praise(String sentence, AIConfig config);

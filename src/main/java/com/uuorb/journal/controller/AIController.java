@@ -19,6 +19,7 @@ import com.uuorb.journal.model.User;
 import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.AiService;
 import com.uuorb.journal.service.ExpenseService;
+import com.uuorb.journal.service.ExpenseTaxonomyService;
 import com.uuorb.journal.service.TravelImageParseService;
 import com.uuorb.journal.service.UserService;
 import com.uuorb.journal.util.ImageTypeDetector;
@@ -35,6 +36,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
@@ -50,14 +52,25 @@ public class AIController {
 
     static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
     private static final int IMAGE_PARSE_LIMIT_PER_MINUTE = 5;
+    private static final int TYPE_LIMIT_PER_MINUTE = 20;
     private static final DateTimeFormatter MINUTE_FORMATTER =
         DateTimeFormatter.ofPattern("yyyyMMddHHmm");
+    private static final List<String> BUILT_IN_EXPENSE_TYPES = List.of(
+        "美食", "服装", "娱乐", "燃料", "房租", "投资", "宠物", "化妆品",
+        "药品", "电话费", "购物", "烟酒", "学习", "旅游", "交通", "其他"
+    );
+    private static final List<String> BUILT_IN_INCOME_TYPES = List.of(
+        "工资", "生活费", "副业", "奖金", "理财", "红包", "其他"
+    );
 
     @Resource(name = "deepseek")
     AiService deepSeekService;
 
     @Resource
     ExpenseService expenseService;
+
+    @Resource
+    ExpenseTaxonomyService expenseTaxonomyService;
 
     @Resource
     UserService userService;
@@ -130,6 +143,43 @@ public class AIController {
 
     @Log
     @Authorization
+    @GetMapping("/type")
+    Result<String> inferExpenseType(
+        @RequestParam("sentence") String sentence,
+        @UserId String userId
+    ) {
+        String label = sentence == null ? "" : sentence.trim();
+        if (label.isEmpty() || label.length() > 200) {
+            return Result.error(ResultStatus.PARAM_VALID);
+        }
+
+        String minute = LocalDateTime.now().format(MINUTE_FORMATTER);
+        String rateKey = "journal::ai::type::" + userId + "::" + minute;
+        Long count = redisUtil.incr(rateKey, 1L);
+        if (count == 1L) {
+            redisUtil.expire(rateKey, 65L);
+        }
+        if (count > TYPE_LIMIT_PER_MINUTE) {
+            return Result.error(ResultStatus.AI_RATE_LIMITED);
+        }
+
+        LinkedHashSet<String> categories = new LinkedHashSet<>(BUILT_IN_EXPENSE_TYPES);
+        categories.addAll(BUILT_IN_INCOME_TYPES);
+        expenseTaxonomyService.listCustomTypes(userId)
+            .forEach(item -> categories.add(item.getTypeName()));
+
+        String type = deepSeekService.inferExpenseType(
+            label,
+            categories.stream().toList()
+        );
+        if (type == null) {
+            return Result.error(ResultStatus.AI_FORMAT_ERROR);
+        }
+        return Result.ok(type);
+    }
+
+    @Log
+    @Authorization
     @GetMapping("/praise")
     Result<String> praise(@RequestParam String sentence) {
         // 找到自己的AI关系
@@ -180,6 +230,23 @@ public class AIController {
     @Authorization
     @GetMapping("/engel/{activityId}")
     ResponseEntity<StreamingResponseBody> engel(@PathVariable String activityId, @UserId String userId) {
+        return buildEngelResponse(activityId, userId);
+    }
+
+    @Log
+    @Authorization
+    @GetMapping("/judge")
+    ResponseEntity<StreamingResponseBody> judge(
+        @RequestParam("activityId") String activityId,
+        @UserId String userId
+    ) {
+        return buildEngelResponse(activityId, userId);
+    }
+
+    private ResponseEntity<StreamingResponseBody> buildEngelResponse(
+        String activityId,
+        String userId
+    ) {
         // 原先完全公开且不校验归属，任何人拿到 activityId 就能读走别人账本的消费结构
         if (!hasQueryPermission(activityId, userId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
