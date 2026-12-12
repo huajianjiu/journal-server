@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+.openidea
+config
+target
+docs
+deploy
+*.log
+.DS_Store

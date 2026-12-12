@@ -1,0 +1,71 @@
+# 生产环境配置：敏感值全部来自环境变量，本文件可以入库。
+# 通过 SPRING_PROFILES_ACTIVE=test,prod 激活。
+
+spring:
+  datasource:
+    # forceConnectionTimeZoneToSession=true：容器里的 MySQL 常跑在 UTC，
+    # 不加这句所有 `create_time DEFAULT CURRENT_TIMESTAMP` 会比本地时间慢 8 小时
+    url: jdbc:mysql://${MYSQL_HOST:mysql}:${MYSQL_PORT:3306}/${MYSQL_DB:journal}?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&allowMultiQueries=true
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    table: flyway_schema_history
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      database: 3
+      password: ${REDIS_PASSWORD:}
+
+jwt:
+  # 生产必须换成自己的随机值，泄露等于任何人都能签发 token
+  secretKey: ${JWT_SECRET_KEY}
+
+journal:
+  sms:
+    # 生产用阿里云短信认证；配成 dev 等于谁都能用 1234 登录
+    provider: ${SMS_PROVIDER:aliyun}
+
+deepseek:
+  key: ${DEEPSEEK_KEY}
+  base-url: https://api.deepseek.com
+  model: ${DEEPSEEK_MODEL:deepseek-flash}
+
+dashscope:
+  api-key: ${DASHSCOPE_API_KEY:}
+  workspace-id: ${DASHSCOPE_WORKSPACE_ID:}
+  token-endpoint: ${DASHSCOPE_TOKEN_ENDPOINT:}
+  ws-url: ${DASHSCOPE_WS_URL:}
+
+aliyun:
+  sms:
+    access-key-id: ${ALIYUN_SMS_AK:}
+    access-key-secret: ${ALIYUN_SMS_SK:}
+    sign-name: ${ALIYUN_SMS_SIGN:}
+    template-code: ${ALIYUN_SMS_TEMPLATE:100001}
+    # 赠送模板 100001 有两个变量：code 和 min，缺一个就报参数不匹配
+    template-param: '{"code":"##code##","min":"5"}'
+    return-verify-code: false
+
+qiniu:
+  access-key: ${QINIU_AK:}
+  secret-key: ${QINIU_SK:}
+  bucket: ${QINIU_BUCKET:}
+  endpoint: ${QINIU_ENDPOINT:}
+  region: ${QINIU_REGION:cn-east-2}
+  domain: ${QINIU_DOMAIN:}
+  token-expire-seconds: 3600
+  key-prefix: "journal/"
+
+logging:
+  level:
+    root: info
+    com.uuorb.journal: info

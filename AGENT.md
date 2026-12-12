@@ -146,4 +146,5 @@ src/main/resources/
 2. `mvn -B test` 通过（目前只有一个 Spring 上下文加载测试）。
 3. 需要时 `mvn -B spring-boot:run` 起服务，`curl /api/system/version` 返回 200。
 4. 若动了鉴权：未带 token 调 `@Authorization` 接口应返回 `{"code":-1,"msg":"TOKEN失效"}`；动了账本相关接口，还要用第二个账号验证越权已被拦住。
-5. 若动了 SQL：确认 mapper XML 里的列与 `docs/schema.sql` 一致（本项目没有迁移工具兜底）。
+5. 若动了 SQL：确认 mapper XML、`docs/schema.sql` 与
+   `src/main/resources/db/migration` 一致。生产 Profile 使用 Flyway，本地继续使用 `schema.sql`。

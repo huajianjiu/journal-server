@@ -1,0 +1,84 @@
+# 独立开发/单机试用：MySQL + Redis + 后端
+# 同机复用的正式部署请使用 deploy/prod/docker-compose.yml。
+#
+# 用法：
+#   1. cp .env.example .env  然后填好里面的值
+#   2. docker compose up -d --build
+#   3. 前面挂一层 nginx/caddy 做 HTTPS，把 https://你的域名/api 反代到 127.0.0.1:5666
+#
+# 首次启动时 MySQL 会自动执行 docs/schema.sql 建库建表。
+
+services:
+  mysql:
+    image: mysql:8
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 里设置 MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DB:-journal}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      # 让 NOW() / CURRENT_TIMESTAMP 按东八区走，避免时间差 8 小时
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docs/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: test,prod
+      # 本模板由 MySQL init SQL 建表，不启用 Flyway；正式部署见 deploy/prod。
+      SPRING_FLYWAY_ENABLED: "false"
+      MYSQL_HOST: mysql
+      MYSQL_DB: ${MYSQL_DB:-journal}
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?请在 .env 里设置 JWT_SECRET_KEY}
+      SMS_PROVIDER: ${SMS_PROVIDER:-aliyun}
+      DEEPSEEK_KEY: ${DEEPSEEK_KEY}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_WORKSPACE_ID: ${DASHSCOPE_WORKSPACE_ID:-}
+      ALIYUN_SMS_AK: ${ALIYUN_SMS_AK}
+      ALIYUN_SMS_SK: ${ALIYUN_SMS_SK}
+      ALIYUN_SMS_SIGN: ${ALIYUN_SMS_SIGN}
+      ALIYUN_SMS_TEMPLATE: ${ALIYUN_SMS_TEMPLATE:-100001}
+      QINIU_AK: ${QINIU_AK}
+      QINIU_SK: ${QINIU_SK}
+      QINIU_BUCKET: ${QINIU_BUCKET}
+      QINIU_ENDPOINT: ${QINIU_ENDPOINT}
+      QINIU_REGION: ${QINIU_REGION:-cn-east-2}
+      QINIU_DOMAIN: ${QINIU_DOMAIN}
+    # 只监听本机，由 nginx/caddy 对外提供 HTTPS
+    ports:
+      - "127.0.0.1:5666:5666"
+
+volumes:
+  mysql-data:
+  redis-data:
