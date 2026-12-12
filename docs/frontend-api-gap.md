@@ -29,19 +29,24 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | 方法 | 接口 | 用途 |
 | --- | --- | --- |
 | GET | `/activity/list/all` | 聚合自己创建和已加入的账本 |
+| PUT | `/activity/current/{activityId}` | 创建者或成员切换当前账本 |
 | GET | `/charts/calendar/{activityId}?month=yyyy-MM` | 月度日历收支统计 |
 | GET | `/charts/weekly/lastWeek/{activityId}` | 上周趋势 |
 | GET | `/ai-config/current` | 获取 AI 角色配置 |
 | POST | `/ai-config/update` | 保存 AI 角色配置 |
 | POST | `/ai-config/update/special-config` | 保存分类特殊规则 |
 | POST | `/ai/parse` | 识别车票/机票/行程截图并返回行程草稿 |
+| GET/POST/DELETE | `/expense/custom/type*` | 自定义账单分类 |
+| GET | `/expense/list/{activityId}/type|date` | 按分类/日期筛选账单 |
+| GET | `/expense/all` | 当前用户可访问账本的全部账单 |
+| GET/POST | `/expense/merge*` | 分类合并建议与执行 |
 
-当前仍缺 **14 个唯一路由**：
+当前仍缺 **6 个唯一路由**：
 
 - 行程接口：0 个（5 个 `/travel/*` 已于 2026-12-12 补齐）。
 - 背包清单接口：0 个（清单壳、物品库、模板和装箱接口均已补齐）。
 - AI 接口：3 个（`/ai/parse` 已于 2026-12-12 补齐）。
-- 账单扩展接口：8 个。
+- 账单扩展接口：0 个（分类、检索、筛选、汇总和合并已补齐）。
 - 邮箱验证码登录：1 个。
 - 推送设备接口：1 个。
 - 已停用 Apple 登录：1 个。
@@ -59,8 +64,12 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 - `travel`
 - `checklist_trip`
 - `checklist_item_library`
+- `checklist_trip_item`
+- `checklist_template`
+- `checklist_template_item`
+- `expense_custom_type`
 
-清单模板、清单明细、自定义账单分类、推送设备仍没有表结构和对应 Mapper。
+推送设备仍没有表结构和对应 Mapper。
 这些功能不能只补 Controller；需要同时补表、Mapper、Service、归属校验、接口测试和迁移脚本。
 
 ## 3. P0：行程与背包清单
@@ -182,8 +191,8 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 | 方法 | 接口 | 请求参数 | 用途与替代方案 |
 | --- | --- | --- | --- |
 | GET | `/ai/chat` | `sentence/activityId` | `/ai/format` 失败后的自然语言聊天回复；应校验账本权限并结合 `AIConfig` |
-| GET | `/ai/type` | `sentence` | 根据账单备注推断分类；需要返回客户端可识别的分类结果 |
-| GET | `/ai/judge` | `activityId`，SSE 流 | 当前已有 `/ai/engel/{activityId}` 做消费结构流式解读，可考虑客户端迁移或增加兼容入口 |
+| GET | `/ai/type` | `sentence` | 已补齐；只返回内置或当前用户自定义分类 |
+| GET | `/ai/judge` | `activityId`，SSE 流 | 已补齐，与 `/ai/engel/{activityId}` 共用流式实现 |
 | POST | `/ai/parse` | `multipart/form-data: file` | 已补齐；识别车票/行程截图，返回 `TripModel` 草稿 |
 
 实现要求：
@@ -207,9 +216,9 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 | 方法 | 缺失接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/expense/custom/type/list` | 无 | 获取用户自定义支出/收入分类 |
-| POST | `/expense/custom/type` | `typeName/type` | 新增分类 |
-| DELETE | `/expense/custom/type?id={id}` | query `id` | 删除分类 |
+| GET | `/expense/custom/type/list` | 无 | 已补齐；获取用户自定义分类 |
+| POST | `/expense/custom/type` | `typeName/type` | 已补齐；新增分类 |
+| DELETE | `/expense/custom/type?id={id}` | query `id` | 已补齐；软删除分类 |
 
 预期分类对象：
 
@@ -228,24 +237,19 @@ Flutter 当前约有 86 处 HTTP 调用点（含重复调用和已禁用的登�
 
 | 方法 | 缺失接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/expense/list/{activityId}/type?type={name}` | 分类 | 图表页按分类加载账单 |
-| GET | `/expense/list/{activityId}/date?date=yyyy-MM-dd` | 日期 | 小票按天读取账单 |
-| GET | `/expense/all` | 无 | 桑基图加载用户全部可见账单 |
+| GET | `/expense/list/{activityId}/type?type={name}` | 分类 | 已补齐；图表按分类加载 |
+| GET | `/expense/list/{activityId}/date?date=yyyy-MM-dd` | 日期 | 已补齐；小票按天读取 |
+| GET | `/expense/all` | 无 | 已补齐；桑基图加载可见账单 |
 
-另外存在一个“路由存在但契约未完整实现”的问题：
-
-- `GET /expense/list/{activityId}?pageNum=1&keyword=xxx` 已有后端路由。
-- 前端 `ExpensePageSource` 会把 `keyword` 传给后端。
-- 当前 `ExpenseController` 只接收 `pageNum`，没有接收和过滤 `keyword`。
-
-因此该请求不会 404，但账单搜索实际上不会按关键字筛选。
+`GET /expense/list/{activityId}?pageNum=1&keyword=xxx` 已补齐 keyword 参数，
+支持备注、分类和金额文本筛选，翻页继续携带关键字。
 
 ### 5.3 智能合并分类
 
 | 方法 | 缺失接口 | 请求参数 | 用途 |
 | --- | --- | --- | --- |
-| GET | `/expense/merge/suggest` | 无 | 返回可合并的相似分类建议 |
-| POST | `/expense/merge` | `targetType/sourceTypes[]` | 合并用户账本中的分类 |
+| GET | `/expense/merge/suggest` | 无 | 已补齐；返回规范化合并建议 |
+| POST | `/expense/merge` | `targetType/sourceTypes[]` | 已补齐；仅合并可访问账本 |
 
 前端期望建议对象可映射为 `MergeSuggestion.fromJson`。合并操作必须限定当前用户可访问的账本，
 不能按全局 `type` 直接批量更新所有人的数据。

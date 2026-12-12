@@ -30,15 +30,15 @@
 | 手工记账与账单编辑 | 记账弹窗、账单详情 | ✅ | 无 |
 | AI 记账 | 首页记账页 | ✅ | `/ai/format` 可用 |
 | AI 自然语言兜底聊天 | 首页记账页 | ❌ | `/ai/chat` |
-| 自动分类 | 账单编辑 | ❌ | `/ai/type` |
-| 账单关键字搜索 | 当前账本账单列表 | ⚠️ | 后端未接收 `keyword` |
-| 自定义分类 | 记账分类选择器 | ❌ | 3 个自定义分类接口 |
-| 按分类/日期读取账单 | 图表与小票 | ❌ | 2 个账单读取接口 |
-| 用户全部账单 | 桑基图 | ❌ | `/expense/all` |
-| 分类智能合并 | 实验功能页 | ❌ | 2 个合并接口 |
+| 自动分类 | 账单编辑 | ✅ | `/ai/type` 已支持内置与自定义分类 |
+| 账单关键字搜索 | 当前账本账单列表 | ✅ | 本轮已补 keyword 分页筛选 |
+| 自定义分类 | 记账分类选择器 | ✅ | 3 个自定义分类接口已补齐 |
+| 按分类/日期读取账单 | 图表与小票 | ✅ | 2 个账单筛选接口已补齐 |
+| 用户全部账单 | 桑基图 | ✅ | `/expense/all` 仅返回可访问账本 |
+| 分类智能合并 | 实验功能页 | ✅ | 规范化建议与受限合并已补齐 |
 | 图表和日历统计 | 数据统计页 | ✅ | 本轮已补日历和上周趋势 |
 | AI 角色与特殊规则 | AI 设置、分类规则 | ✅ | 本轮已补 3 个 `/ai-config` 接口 |
-| AI 消费结构解读 | 数据统计页 | ⚠️ | 前端调 `/ai/judge`，后端是 `/ai/engel/{activityId}` |
+| AI 消费结构解读 | 数据统计页 | ✅ | `/ai/judge?activityId={id}` 与 `/ai/engel/{activityId}` 共用同一流式实现 |
 | 行程卡片 | 面板 Tab | ✅ | 本轮已补 5 个 `/travel/*` 接口 |
 | 行程图片识别 | 面板上传车票/截图 | ✅ | 本轮已补 `/ai/parse`，真实票据识别待验收 |
 | 物品库 | 清单-物品库 | ✅ | 本轮已补 4 个 `/checklist/item/*` 接口 |
@@ -125,6 +125,7 @@ user_device(
 | GET | `/activity/list/joined` | ✅ |
 | GET | `/activity/list/all` | ✅ 本轮补齐 |
 | GET | `/activity/current` | ✅ |
+| PUT | `/activity/current/{activityId}` | ✅ 创建者或成员切换当前账本 |
 | GET | `/activity/search/{activityId}` | ✅ |
 | POST | `/activity` | ✅ |
 | PATCH | `/activity` | ✅ |
@@ -138,6 +139,8 @@ user_device(
 - `/activity/list/all` 不漏掉已加入账本。
 - 同一个账本不重复。
 - 账本详情只向创建者或成员返回。
+- 成员通过 `/activity/current/{activityId}` 切换当前账本，不改创建者的账本配置。
+- 同一创建者的账本名称去首尾空格后必须唯一；编辑时排除当前账本自身。
 
 ## 3. 记账与账单
 
@@ -154,7 +157,7 @@ user_device(
 | DELETE | `/expense/{expenseId}/{activityId}` | ✅ |
 | GET | `/expense/list/{activityId}` | ✅ |
 
-### 3.2 账单搜索：契约待修
+### 3.2 账单搜索：已有
 
 前端请求：
 
@@ -162,16 +165,16 @@ user_device(
 GET /expense/list/{activityId}?pageNum=1&keyword=午餐
 ```
 
-服务端目前只接收 `pageNum`，没有接收 `keyword`。
+服务端已接收 `keyword`，翻页继续携带关键字。
 
-需要补齐：
+当前实现：
 
 - Controller 接收 `keyword`。
 - MyBatis 查询支持 `label/type/userNickname` 等明确字段的模糊搜索。
 - 搜索时保持归属校验和分页稳定性。
 - 明确空关键字与仅空格的行为。
 
-### 3.3 自定义分类：缺失
+### 3.3 自定义分类：已有
 
 前端入口：
 
@@ -179,9 +182,9 @@ GET /expense/list/{activityId}?pageNum=1&keyword=午餐
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| GET | `/expense/custom/type/list` | ❌ |
-| POST | `/expense/custom/type` | ❌ |
-| DELETE | `/expense/custom/type?id={id}` | ❌ |
+| GET | `/expense/custom/type/list` | ✅ 本轮补齐 |
+| POST | `/expense/custom/type` | ✅ 本轮补齐 |
+| DELETE | `/expense/custom/type?id={id}` | ✅ 本轮补齐 |
 
 建议数据表：
 
@@ -204,7 +207,7 @@ expense_custom_type(
 
 建议先实现“只删除分类配置，历史账单类型不变”。
 
-### 3.4 按分类或日期读取账单：缺失
+### 3.4 按分类或日期读取账单：已有
 
 前端入口：
 
@@ -213,18 +216,18 @@ expense_custom_type(
 
 | 方法 | 路径 | 状态 |
 | --- | --- | --- |
-| GET | `/expense/list/{activityId}/type?type={name}` | ❌ |
-| GET | `/expense/list/{activityId}/date?date=yyyy-MM-dd` | ❌ |
+| GET | `/expense/list/{activityId}/type?type={name}` | ✅ 本轮补齐 |
+| GET | `/expense/list/{activityId}/date?date=yyyy-MM-dd` | ✅ 本轮补齐 |
 
 两个接口都要复用账本归属校验，并定义分页或数据量上限。
 
-### 3.5 全部账单与分类合并：缺失
+### 3.5 全部账单与分类合并：已有
 
 | 方法 | 路径 | 用途 | 状态 |
 | --- | --- | --- | --- |
-| GET | `/expense/all` | 桑基图数据 | ❌ |
-| GET | `/expense/merge/suggest` | 相似分类建议 | ❌ |
-| POST | `/expense/merge` | 合并账单位置分类 | ❌ |
+| GET | `/expense/all` | 桑基图数据 | ✅ 本轮补齐 |
+| GET | `/expense/merge/suggest` | 规范化分类建议 | ✅ 本轮补齐 |
+| POST | `/expense/merge` | 合并可访问账本分类 | ✅ 本轮补齐 |
 
 风险：
 
@@ -251,7 +254,7 @@ expense_custom_type(
 
 建议二选一：
 
-1. 后端增加 `/ai/judge` 兼容入口，复用 `/ai/engel/{activityId}` 的实现。
+1. `/ai/judge` 兼容入口已补齐，并复用 `/ai/engel/{activityId}` 的实现。
 2. 修改 Flutter 使用 `/ai/engel/{activityId}`。
 
 优先建议后端增加兼容入口，避免修改已发布客户端。
@@ -284,12 +287,12 @@ expense_custom_type(
 | 方法 | 路径 | 用途 | 状态 |
 | --- | --- | --- | --- |
 | GET | `/ai/chat?sentence={text}&activityId={id}` | 结构化记账失败后的纯聊天 | ❌ |
-| GET | `/ai/type?sentence={text}` | 根据备注推断账单分类 | ❌ |
+| GET | `/ai/type?sentence={text}` | 根据备注推断账单分类 | ✅ |
 
 实现边界：
 
 - `/ai/chat` 只回答，不写账单。
-- `/ai/type` 返回前端可直接选中的分类；需要同时兼容内置分类和用户自定义分类。
+- `/ai/type` 返回前端可直接选中的分类，同时兼容内置分类和用户自定义分类；模型输出不在候选列表时回退“其他”。
 - 两者都要限制频次并记录调用成本。
 
 ## 6. 行程
@@ -509,7 +512,5 @@ checklist_item_library(
 
 ## 10. 当前优先决策
 
-“行程 CRUD 与排序”“行程图片识别”和“清单壳与物品库”已于 2026-12-12 完成。
-面板启动清单空态、第一条 current 清单和物品库 CRUD 已可用。
-
-背包清单完整能力已完成。后续可进入其他功能批次，或补 Flutter 真机交互验收。
+行程 CRUD、图片识别、背包清单完整能力和账单分类/检索/汇总已于 2026-12-12 完成。
+后续可进入 AI 兜底聊天、推送设备、邮箱登录或其他产品功能批次，并补 Flutter 真机验收。
