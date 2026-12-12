@@ -62,6 +62,12 @@ public class DeepSeekService implements AiService {
         + "JSON 结构：{\"type\":\"分类名\"}。只能从候选分类中选择一个，不得创造新分类。"
         + "无法判断时选择“其他”；如果不存在“其他”，返回 {\"type\":\"\"}。";
 
+    static final String CHAT_PROMPT = "你是记账应用中的对话助手。"
+        + "你的角色是${relationship}，称呼用户为${salutation}，性格是${personality}。"
+        + "用户输入没有形成可记录的账单，请做简短、自然的中文回复，控制在10到100字。"
+        + "不要声称已经记账，不要编造金额或账单记录，不要输出 JSON、代码块或 Markdown 表格。"
+        + "如果用户要求查账、改账、删账、转账或其他高风险操作，请提醒用户前往对应页面完成。";
+
     @Override
     public Expense formatExpense(String naturalSentence) {
         String now = LocalDateTimeUtil.formatNormal(LocalDateTime.now());
@@ -113,6 +119,14 @@ public class DeepSeekService implements AiService {
             log.error("账单智能分类失败: {}, {}", naturalSentence, e.getMessage());
             return null;
         }
+    }
+
+    @Override
+    public String chat(String sentence, AIConfig config) {
+        List<ChatMessage> messages = CollUtil.newArrayList(
+            new ChatMessage(RoleEnum.system.name(), fill(CHAT_PROMPT, config)),
+            new ChatMessage(RoleEnum.user.name(), sentence));
+        return StrUtil.trim(deepSeekUtils.chat(model, messages, false).getContent());
     }
 
     @Override

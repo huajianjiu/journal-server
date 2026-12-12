@@ -58,3 +58,7 @@ pagehelper:
   support-methods-arguments: true
   params: count=countSql
 
+dashscope:
+  api-key: ${DASHSCOPE_API_KEY:}
+  workspace-id: ${DASHSCOPE_WORKSPACE_ID:}
+

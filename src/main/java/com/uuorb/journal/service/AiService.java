@@ -13,6 +13,8 @@ public interface AiService {
 
     String inferExpenseType(String naturalSentence, List<String> categories);
 
+    String chat(String sentence, AIConfig config);
+
     String praise(String sentence);
 
     String praise(String sentence, AIConfig config);

@@ -2,14 +2,21 @@ package com.uuorb.journal.controller;
 
 import com.uuorb.journal.constant.ResultStatus;
 import com.uuorb.journal.controller.vo.ExpenseCustomTypeVO;
+import com.uuorb.journal.controller.vo.QwenAsrSessionVO;
 import com.uuorb.journal.controller.vo.Result;
 import com.uuorb.journal.controller.vo.TravelVO;
 import com.uuorb.journal.exception.CustomException;
 import com.uuorb.journal.mapper.ExpenseMapper;
+import com.uuorb.journal.model.AIConfig;
+import com.uuorb.journal.model.Expense;
+import com.uuorb.journal.model.User;
 import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.AiService;
+import com.uuorb.journal.service.ExpenseService;
 import com.uuorb.journal.service.ExpenseTaxonomyService;
+import com.uuorb.journal.service.QwenAsrSessionService;
 import com.uuorb.journal.service.TravelImageParseService;
+import com.uuorb.journal.service.UserService;
 import com.uuorb.journal.util.RedisUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,6 +59,15 @@ class AIControllerTest {
 
     @Mock
     private TravelImageParseService travelImageParseService;
+
+    @Mock
+    private ExpenseService expenseService;
+
+    @Mock
+    private UserService userService;
+
+    @Mock
+    private QwenAsrSessionService qwenAsrSessionService;
 
     @Mock
     private RedisUtil redisUtil;
@@ -215,6 +232,163 @@ class AIControllerTest {
         verify(deepSeekService, never()).engelExplain(any(), any());
     }
 
+    @Test
+    void nonBillingTextWithZeroAmountIsRejectedBeforeInsert() {
+        when(activityService.hasQueryPermission(any())).thenReturn(true);
+        when(deepSeekService.formatExpense("你好")).thenReturn(
+            Expense.builder()
+                .type("其他")
+                .label("问候")
+                .price(0)
+                .positive(0)
+                .build()
+        );
+
+        Result<Expense> result = controller.format("你好", "activity", "user");
+
+        assertEquals(ResultStatus.AI_FORMAT_ERROR.getCode(), result.getCode());
+        verify(expenseService, never()).insertExpenseAndCalcRemainingBudget(any());
+    }
+
+    @Test
+    void validFormattedExpenseIsInserted() {
+        when(activityService.hasQueryPermission(any())).thenReturn(true);
+        Expense formatted = Expense.builder()
+            .type("交通")
+            .label("打车")
+            .price(20)
+            .positive(0)
+            .build();
+        when(deepSeekService.formatExpense("打车20元")).thenReturn(formatted);
+
+        Result<Expense> result =
+            controller.format("打车20元", "activity", "user");
+
+        assertEquals(0, result.getCode());
+        assertEquals("user", result.getData().getUserId());
+        assertEquals("activity", result.getData().getActivityId());
+        verify(expenseService).insertExpenseAndCalcRemainingBudget(formatted);
+    }
+
+    @Test
+    void chatUsesUserPersonaAndNeverWritesExpense() {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(1L);
+        User user = User.builder()
+            .userId("user")
+            .relationship("朋友")
+            .salutation("小张")
+            .personality("温和")
+            .build();
+        when(userService.getUserByUserId("user")).thenReturn(user);
+        when(deepSeekService.chat(eq("今天有点累"), any(AIConfig.class)))
+            .thenReturn("那就先休息一下，别把所有事都压在今天。");
+
+        Result<String> result = controller.chat(" 今天有点累 ", null, "user");
+
+        assertEquals(0, result.getCode());
+        assertEquals("那就先休息一下，别把所有事都压在今天。", result.getData());
+        ArgumentCaptor<AIConfig> configCaptor = ArgumentCaptor.forClass(AIConfig.class);
+        verify(deepSeekService).chat(eq("今天有点累"), configCaptor.capture());
+        assertEquals("朋友", configCaptor.getValue().getRelationship());
+        assertEquals("小张", configCaptor.getValue().getSalutation());
+        assertEquals("温和", configCaptor.getValue().getPersonality());
+        verify(activityService, never()).hasQueryPermission(any());
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void chatValidatesInputAndActivityPermission() {
+        assertEquals(
+            ResultStatus.PARAM_VALID.getCode(),
+            controller.chat(" ", null, "user").getCode()
+        );
+        assertEquals(
+            ResultStatus.PARAM_VALID.getCode(),
+            controller.chat("a".repeat(501), null, "user").getCode()
+        );
+
+        when(activityService.hasQueryPermission(any())).thenReturn(false);
+        Result<String> forbidden = controller.chat("你好", "private", "user");
+
+        assertEquals(ResultStatus.NOT_OWN_RESOURCE.getCode(), forbidden.getCode());
+        verify(deepSeekService, never()).chat(anyString(), any());
+    }
+
+    @Test
+    void chatRateLimitStopsProviderCall() {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(21L);
+
+        Result<String> result = controller.chat("你好", null, "user");
+
+        assertEquals(ResultStatus.AI_RATE_LIMITED.getCode(), result.getCode());
+        verify(deepSeekService, never()).chat(anyString(), any());
+    }
+
+    @Test
+    void chatProviderFailureReturnsBusinessError() {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(1L);
+        when(userService.getUserByUserId("user")).thenReturn(null);
+        when(deepSeekService.chat(eq("你好"), any()))
+            .thenThrow(new IllegalStateException("provider down"));
+
+        Result<String> result = controller.chat("你好", null, "user");
+
+        assertEquals(ResultStatus.AI_CHAT_ERROR.getCode(), result.getCode());
+        assertEquals(ResultStatus.AI_CHAT_ERROR.getMsg(), result.getMsg());
+    }
+
+    @Test
+    void chatRejectsBlankProviderReply() {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(1L);
+        when(userService.getUserByUserId("user")).thenReturn(null);
+        when(deepSeekService.chat(eq("你好"), any())).thenReturn("  ");
+
+        Result<String> result = controller.chat("你好", null, "user");
+
+        assertEquals(ResultStatus.AI_CHAT_ERROR.getCode(), result.getCode());
+    }
+
+    @Test
+    void asrSessionReturnsTemporaryWebSocketCredentials() throws Exception {
+        QwenAsrSessionVO session = QwenAsrSessionVO.builder()
+            .token("st-test")
+            .expiresAt(123L)
+            .workspaceId("workspace")
+            .wsUrl("wss://example/realtime")
+            .model("qwen3-asr-flash-realtime")
+            .build();
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(1L);
+        when(qwenAsrSessionService.createSession()).thenReturn(session);
+
+        Result<QwenAsrSessionVO> result = controller.asrSession("user");
+
+        assertEquals(0, result.getCode());
+        assertEquals("st-test", result.getData().getToken());
+        verify(qwenAsrSessionService).createSession();
+        verifyNoInteractions(expenseService);
+    }
+
+    @Test
+    void asrSessionIsRateLimitedByUser() throws Exception {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(6L);
+
+        Result<QwenAsrSessionVO> result = controller.asrSession("user");
+
+        assertEquals(ResultStatus.AI_RATE_LIMITED.getCode(), result.getCode());
+        verify(qwenAsrSessionService, never()).createSession();
+    }
+
+    @Test
+    void asrSessionProviderFailureReturnsBusinessError() throws Exception {
+        when(redisUtil.incr(anyString(), eq(1L))).thenReturn(1L);
+        when(qwenAsrSessionService.createSession())
+            .thenThrow(new IllegalStateException("provider down"));
+
+        Result<QwenAsrSessionVO> result = controller.asrSession("user");
+
+        assertEquals(ResultStatus.AI_ASR_ERROR.getCode(), result.getCode());
+    }
+
     private MockMultipartFile jpegFile() {
         return new MockMultipartFile(
             "file",
@@ -223,4 +397,5 @@ class AIControllerTest {
             new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x01}
         );
     }
+
 }

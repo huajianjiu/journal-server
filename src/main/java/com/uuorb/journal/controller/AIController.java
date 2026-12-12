@@ -6,6 +6,7 @@ import com.huaban.analysis.jieba.SegToken;
 import com.uuorb.journal.annotation.Authorization;
 import com.uuorb.journal.annotation.Log;
 import com.uuorb.journal.annotation.UserId;
+import com.uuorb.journal.controller.vo.QwenAsrSessionVO;
 import com.uuorb.journal.controller.vo.Result;
 import com.uuorb.journal.controller.vo.TravelVO;
 import com.uuorb.journal.constant.ResultStatus;
@@ -20,6 +21,7 @@ import com.uuorb.journal.service.ActivityService;
 import com.uuorb.journal.service.AiService;
 import com.uuorb.journal.service.ExpenseService;
 import com.uuorb.journal.service.ExpenseTaxonomyService;
+import com.uuorb.journal.service.QwenAsrSessionService;
 import com.uuorb.journal.service.TravelImageParseService;
 import com.uuorb.journal.service.UserService;
 import com.uuorb.journal.util.ImageTypeDetector;
@@ -40,6 +42,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 import static com.uuorb.journal.constant.ResultStatus.AI_FORMAT_ERROR;
+import static com.uuorb.journal.constant.ResultStatus.AI_CHAT_ERROR;
 import static com.uuorb.journal.constant.ResultStatus.AI_IMAGE_UNAVAILABLE;
 import static com.uuorb.journal.constant.ResultStatus.AI_RATE_LIMITED;
 import static com.uuorb.journal.constant.ResultStatus.AI_TTS_ERROR;
@@ -53,6 +56,8 @@ public class AIController {
     static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
     private static final int IMAGE_PARSE_LIMIT_PER_MINUTE = 5;
     private static final int TYPE_LIMIT_PER_MINUTE = 20;
+    private static final int CHAT_LIMIT_PER_MINUTE = 20;
+    private static final int ASR_LIMIT_PER_MINUTE = 5;
     private static final DateTimeFormatter MINUTE_FORMATTER =
         DateTimeFormatter.ofPattern("yyyyMMddHHmm");
     private static final List<String> BUILT_IN_EXPENSE_TYPES = List.of(
@@ -83,6 +88,9 @@ public class AIController {
 
     @Resource
     TravelImageParseService travelImageParseService;
+
+    @Resource
+    QwenAsrSessionService qwenAsrSessionService;
 
     @Resource
     RedisUtil redisUtil;
@@ -122,6 +130,10 @@ public class AIController {
             log.error("结构化失败：{}", sentence);
             return Result.error(AI_FORMAT_ERROR);
         }
+        if (!isValidExpense(expense)) {
+            log.warn("结构化结果不是有效账单，转入对话兜底");
+            return Result.error(AI_FORMAT_ERROR);
+        }
 
         // 填充前端所需的参数
         expense.setActivityId(activityId);
@@ -139,6 +151,18 @@ public class AIController {
         }
 
         return Result.ok(expense);
+    }
+
+    private boolean isValidExpense(Expense expense) {
+        return expense != null
+            && Double.isFinite(expense.getPrice())
+            && expense.getPrice() > 0
+            && expense.getType() != null
+            && !expense.getType().trim().isEmpty()
+            && expense.getLabel() != null
+            && !expense.getLabel().trim().isEmpty()
+            && expense.getPositive() != null
+            && (expense.getPositive() == 0 || expense.getPositive() == 1);
     }
 
     @Log
@@ -176,6 +200,80 @@ public class AIController {
             return Result.error(ResultStatus.AI_FORMAT_ERROR);
         }
         return Result.ok(type);
+    }
+
+    /**
+     * 非记账内容的同步对话兜底。刻意不使用 @Log，避免用户原话进入接口日志。
+     */
+    @Authorization
+    @GetMapping("/chat")
+    Result<String> chat(
+        @RequestParam("sentence") String sentence,
+        @RequestParam(value = "activityId", required = false) String activityId,
+        @UserId String userId
+    ) {
+        String text = sentence == null ? "" : sentence.trim();
+        if (text.isEmpty() || text.length() > 500) {
+            return Result.error(ResultStatus.PARAM_VALID);
+        }
+
+        if (activityId != null
+            && !activityId.trim().isEmpty()
+            && !hasQueryPermission(activityId.trim(), userId)) {
+            return Result.error(NOT_OWN_RESOURCE);
+        }
+
+        String minute = LocalDateTime.now().format(MINUTE_FORMATTER);
+        String rateKey = "journal::ai::chat::" + userId + "::" + minute;
+        Long count = redisUtil.incr(rateKey, 1L);
+        if (count == 1L) {
+            redisUtil.expire(rateKey, 65L);
+        }
+        if (count > CHAT_LIMIT_PER_MINUTE) {
+            return Result.error(AI_RATE_LIMITED);
+        }
+
+        User user = userService.getUserByUserId(userId);
+        AIConfig config = user == null ? null : AIConfig.of(user);
+        try {
+            String reply = deepSeekService.chat(text, config);
+            if (reply == null || reply.trim().isEmpty()) {
+                return Result.error(AI_CHAT_ERROR);
+            }
+            return Result.ok(reply.trim());
+        } catch (Exception e) {
+            log.error(
+                "AI 对话失败: userId={}, errorType={}",
+                userId,
+                e.getClass().getSimpleName()
+            );
+            return Result.error(AI_CHAT_ERROR);
+        }
+    }
+
+    @Authorization
+    @GetMapping("/asr/session")
+    Result<QwenAsrSessionVO> asrSession(@UserId String userId) {
+        String minute = LocalDateTime.now().format(MINUTE_FORMATTER);
+        String rateKey = "journal::ai::asr::session::" + userId + "::" + minute;
+        Long count = redisUtil.incr(rateKey, 1L);
+        if (count == 1L) {
+            redisUtil.expire(rateKey, 65L);
+        }
+        if (count > ASR_LIMIT_PER_MINUTE) {
+            return Result.error(AI_RATE_LIMITED);
+        }
+
+        try {
+            return Result.ok(qwenAsrSessionService.createSession());
+        } catch (Exception e) {
+            log.error(
+                "创建 Qwen ASR 会话失败: userId={}, errorType={}",
+                userId,
+                e.getClass().getSimpleName()
+            );
+            return Result.error(ResultStatus.AI_ASR_ERROR);
+        }
     }
 
     @Log

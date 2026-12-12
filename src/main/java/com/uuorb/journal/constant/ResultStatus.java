@@ -44,6 +44,8 @@ public enum ResultStatus {
     // AI 能力相关
     AI_IMAGE_UNAVAILABLE(805, "生图能力暂未接入"),
     AI_TTS_ERROR(806, "语音合成失败"),
+    AI_ASR_ERROR(811, "语音识别失败，请稍后重试"),
+    AI_CHAT_ERROR(810, "暂时无法回复，请稍后重试"),
     SMS_NOT_CONFIGURED(807, "短信登录未配置"),
     SMS_SEND_FAILED(808, "短信发送失败，请稍后重试"),
     AI_RATE_LIMITED(809, "操作过于频繁，请稍后再试"),
