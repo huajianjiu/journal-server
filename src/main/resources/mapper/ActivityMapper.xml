@@ -142,6 +142,16 @@
           AND activity_id != #{activityId}
     </update>
 
+    <select id="countOwnedByName" resultType="int">
+        SELECT COUNT(*)
+        FROM activity
+        WHERE user_id = #{userId}
+          AND TRIM(activity_name) = TRIM(#{activityName})
+        <if test="excludeActivityId != null and excludeActivityId != ''">
+          AND activity_id != #{excludeActivityId}
+        </if>
+    </select>
+
     <update id="updateActivity" parameterType="com.uuorb.journal.model.Activity">
         UPDATE activity
         <trim prefix="set" suffixOverrides=",">
@@ -174,8 +184,8 @@
     </update>
 
     <insert id="insert" parameterType="com.uuorb.journal.model.Activity" keyProperty="id" useGeneratedKeys="true">
-        INSERT INTO activity(activity_id, activity_name, budget, user_id, remaining_budget)
-        VALUES (#{activityId}, #{activityName}, #{budget}, #{userId}, #{remainingBudget});
+        INSERT INTO activity(activity_id, activity_name, budget, user_id, remaining_budget, activated)
+        VALUES (#{activityId}, #{activityName}, #{budget}, #{userId}, #{remainingBudget}, #{activated});
     </insert>
 
     <insert id="joinActivity" parameterType="com.uuorb.journal.model.ActivityUserRel" keyProperty="id"

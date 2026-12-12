@@ -13,6 +13,9 @@ public interface UserMapper {
     @Select("SELECT * FROM users where user_id = #{userId}")
     User getUserByUserId(String userId);
 
+    @Select("SELECT id FROM users WHERE user_id = #{userId} FOR UPDATE")
+    Integer lockUserRow(String userId);
+
     /**
      * 慎用！！！ 没有判空，可能会全表查
      *

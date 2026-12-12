@@ -5,6 +5,7 @@ import com.uuorb.journal.annotation.Authorization;
 import com.uuorb.journal.annotation.UserId;
 import com.uuorb.journal.constant.ResultStatus;
 import com.uuorb.journal.controller.vo.Result;
+import com.uuorb.journal.exception.CustomException;
 import com.uuorb.journal.model.Activity;
 import com.uuorb.journal.model.ActivityUserRel;
 import com.uuorb.journal.model.User;
@@ -13,6 +14,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Slf4j
@@ -90,6 +92,16 @@ public class ActivityController {
         return Result.ok(activity);
     }
 
+    @Authorization
+    @PutMapping("/current/{activityId}")
+    Result switchCurrentActivity(
+        @PathVariable("activityId") String activityId,
+        @UserId String userId
+    ) throws CustomException {
+        service.switchCurrentActivity(userId, activityId);
+        return Result.ok();
+    }
+
     /**
      * 加入的活动
      */
@@ -102,7 +114,19 @@ public class ActivityController {
 
     @Authorization
     @PostMapping
-    Result insert(@RequestBody Activity activity, @UserId String userId) {
+    Result insert(@RequestBody Activity activity, @UserId String userId)
+        throws CustomException {
+        if (activity.getActivityName() == null || activity.getActivityName().trim().isEmpty()) {
+            return Result.error(ResultStatus.PARAM_VALID);
+        }
+        if (activity.getBudget() == null
+            || activity.getBudget().compareTo(BigDecimal.ZERO) <= 0) {
+            return Result.error(ResultStatus.PARAM_VALID);
+        }
+        activity.setActivityName(activity.getActivityName().trim());
+        if (activity.getActivated() == null) {
+            activity.setActivated(true);
+        }
         activity.setUserId(userId);
         Activity resp = service.insert(activity);
         return Result.ok(resp);
@@ -111,7 +135,8 @@ public class ActivityController {
 
     @Authorization
     @PatchMapping
-    Result update(@RequestBody Activity activity, @UserId String userId) {
+    Result update(@RequestBody Activity activity, @UserId String userId)
+        throws CustomException {
         activity.setUserId(userId);
         if (activity.getActivityId() == null) {
             return Result.error(ResultStatus.PRIMARY_ID_MISS);
