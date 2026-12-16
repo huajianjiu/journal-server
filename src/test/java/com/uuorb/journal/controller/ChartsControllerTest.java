@@ -13,10 +13,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -77,16 +79,35 @@ class ChartsControllerTest {
 
     @Test
     void getLastWeekChartsFillsMissingDays() {
+        LocalDate startDate = LocalDate.now().minusDays(13);
+        String firstDay = ChartsController.orderedDayNames(startDate).get(0);
         ChartsDataNode monday = new ChartsDataNode();
-        monday.setName("周一");
+        monday.setName(firstDay);
         monday.setValue(BigDecimal.ONE);
         when(activityService.hasQueryPermission(any())).thenReturn(true);
-        when(chartsMapper.queryLastWeek("activity")).thenReturn(List.of(monday));
+        when(chartsMapper.queryLastWeek(eq("activity"), any(), any()))
+            .thenReturn(List.of(monday));
 
         Result result = controller.getLastWeekCharts("activity", "user");
 
         assertEquals(0, result.getCode());
         assertEquals(7, ((List<?>) result.getData()).size());
-        assertEquals("周一", ((ChartsDataNode) ((List<?>) result.getData()).get(0)).getName());
+        assertEquals(firstDay, ((ChartsDataNode) ((List<?>) result.getData()).get(0)).getName());
+    }
+
+    @Test
+    void getWeeklyChartsAlwaysReturnsSevenChronologicalZeroFilledDays() {
+        when(chartsMapper.queryWeekly(eq("activity"), any(), any())).thenReturn(List.of());
+
+        Result result = controller.getWeeklyCharts("activity");
+
+        assertEquals(0, result.getCode());
+        List<ChartsDataNode> data = (List<ChartsDataNode>) result.getData();
+        assertEquals(7, data.size());
+        assertEquals(
+            ChartsController.orderedDayNames(LocalDate.now().minusDays(6)),
+            data.stream().map(ChartsDataNode::getName).toList()
+        );
+        assertTrue(data.stream().allMatch(item -> BigDecimal.ZERO.compareTo(item.getValue()) == 0));
     }
 }

@@ -30,6 +30,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.ByteArrayOutputStream;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -235,19 +237,19 @@ class AIControllerTest {
     @Test
     void nonBillingTextWithZeroAmountIsRejectedBeforeInsert() {
         when(activityService.hasQueryPermission(any())).thenReturn(true);
-        when(deepSeekService.formatExpense("你好")).thenReturn(
-            Expense.builder()
+        when(deepSeekService.formatExpenses("你好")).thenReturn(
+            List.of(Expense.builder()
                 .type("其他")
                 .label("问候")
                 .price(0)
                 .positive(0)
-                .build()
+                .build())
         );
 
-        Result<Expense> result = controller.format("你好", "activity", "user");
+        Result<List<Expense>> result = controller.format("你好", "activity", "user");
 
         assertEquals(ResultStatus.AI_FORMAT_ERROR.getCode(), result.getCode());
-        verify(expenseService, never()).insertExpenseAndCalcRemainingBudget(any());
+        verify(expenseService, never()).insertExpensesAndCalcRemainingBudget(any());
     }
 
     @Test
@@ -259,15 +261,73 @@ class AIControllerTest {
             .price(20)
             .positive(0)
             .build();
-        when(deepSeekService.formatExpense("打车20元")).thenReturn(formatted);
+        when(deepSeekService.formatExpenses("打车20元")).thenReturn(List.of(formatted));
 
-        Result<Expense> result =
+        Result<List<Expense>> result =
             controller.format("打车20元", "activity", "user");
 
         assertEquals(0, result.getCode());
-        assertEquals("user", result.getData().getUserId());
-        assertEquals("activity", result.getData().getActivityId());
-        verify(expenseService).insertExpenseAndCalcRemainingBudget(formatted);
+        assertEquals(1, result.getData().size());
+        assertEquals("user", result.getData().get(0).getUserId());
+        assertEquals("activity", result.getData().get(0).getActivityId());
+        verify(expenseService).insertExpensesAndCalcRemainingBudget(List.of(formatted));
+    }
+
+    @Test
+    void multipleFormattedExpensesAreInsertedTogetherWithTheirOccurrenceTimes() {
+        when(activityService.hasQueryPermission(any())).thenReturn(true);
+        Date breakfastTime = Date.from(Instant.parse("2026-12-14T00:30:00Z"));
+        Date taxiTime = Date.from(Instant.parse("2026-12-15T04:00:00Z"));
+        Expense breakfast = Expense.builder()
+            .type("美食")
+            .label("早餐")
+            .price(15)
+            .positive(0)
+            .expenseTime(breakfastTime)
+            .build();
+        Expense taxi = Expense.builder()
+            .type("交通")
+            .label("打车")
+            .price(32)
+            .positive(0)
+            .expenseTime(taxiTime)
+            .build();
+        when(deepSeekService.formatExpenses("前天早餐15，昨天打车32"))
+            .thenReturn(List.of(breakfast, taxi));
+
+        Result<List<Expense>> result =
+            controller.format("前天早餐15，昨天打车32", "activity", "user");
+
+        assertEquals(0, result.getCode());
+        assertEquals(2, result.getData().size());
+        assertEquals(breakfastTime, result.getData().get(0).getExpenseTime());
+        assertEquals(taxiTime, result.getData().get(1).getExpenseTime());
+        verify(expenseService).insertExpensesAndCalcRemainingBudget(List.of(breakfast, taxi));
+        verify(expenseService, never()).insertExpenseAndCalcRemainingBudget(any());
+    }
+
+    @Test
+    void invalidItemRejectsTheWholeBatchBeforeInsert() {
+        when(activityService.hasQueryPermission(any())).thenReturn(true);
+        Expense valid = Expense.builder()
+            .type("美食")
+            .label("早餐")
+            .price(15)
+            .positive(0)
+            .build();
+        Expense invalid = Expense.builder()
+            .type("交通")
+            .label("打车")
+            .price(0)
+            .positive(0)
+            .build();
+        when(deepSeekService.formatExpenses("早餐15，打车")).thenReturn(List.of(valid, invalid));
+
+        Result<List<Expense>> result =
+            controller.format("早餐15，打车", "activity", "user");
+
+        assertEquals(ResultStatus.AI_FORMAT_ERROR.getCode(), result.getCode());
+        verify(expenseService, never()).insertExpensesAndCalcRemainingBudget(any());
     }
 
     @Test

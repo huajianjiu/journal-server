@@ -9,7 +9,7 @@ import java.util.List;
 
 public interface AiService {
 
-    Expense formatExpense(String naturalSentence);
+    List<Expense> formatExpenses(String naturalSentence);
 
     String inferExpenseType(String naturalSentence, List<String> categories);
 

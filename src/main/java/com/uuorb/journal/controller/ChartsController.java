@@ -26,7 +26,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -45,51 +44,51 @@ public class ChartsController {
     @Resource
     ActivityService activityService;
 
-    public static List<String> daysOfWeek() {
-        LocalDate today = LocalDate.now();
-        DayOfWeek currentDay = today.getDayOfWeek();
-        List<String> daysOfWeek = new ArrayList<>(Arrays.asList("周一", "周二", "周三", "周四", "周五", "周六", "周日"));
+    private static final List<String> WEEKDAY_NAMES =
+        List.of("周一", "周二", "周三", "周四", "周五", "周六", "周日");
 
-        // 找到今天所在的星期索引
-        int todayIndex = currentDay.getValue() - 1; // DayOfWeek的索引从1开始，且周日为1
-
-        // 生成从“周二”到“周日”，然后回到“周一”的数组
-        List<String> nextDays = new ArrayList<>();
-        for (int i = 0; i < daysOfWeek.size(); i++) {
-            int dayIndex = (todayIndex + i + 1) % daysOfWeek.size(); // 加1是因为我们要从“明天”开始
-            nextDays.add(daysOfWeek.get(dayIndex));
+    static List<String> orderedDayNames(LocalDate startDate) {
+        List<String> result = new ArrayList<>(7);
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = startDate.plusDays(i);
+            result.add(WEEKDAY_NAMES.get(date.getDayOfWeek().getValue() - 1));
         }
-
-        // 输出生成的数组
-        return nextDays;
+        return result;
     }
+
+    private List<ChartsDataNode> completeWeek(
+        List<ChartsDataNode> source,
+        List<String> orderedDays
+    ) {
+        List<ChartsDataNode> result =
+            source == null ? new ArrayList<>() : new ArrayList<>(source);
+        for (String day : orderedDays) {
+            if (result.stream().noneMatch(item -> day.equals(item.getName()))) {
+                ChartsDataNode missing = new ChartsDataNode();
+                missing.setName(day);
+                missing.setValue(BigDecimal.ZERO);
+                result.add(missing);
+            }
+        }
+        result.sort(Comparator.comparingInt(item -> orderedDays.indexOf(item.getName())));
+        return result;
+    }
+
     @Log
 
     @Authorization
     @GetMapping("/weekly/{activityId}")
     Result getWeeklyCharts(@PathVariable("activityId") String activityId) {
         getInfo(activityId);
-        List<String> DAYS_OF_WEEK = daysOfWeek();
-
-        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryWeekly(activityId);
-
-        if (chartsDataNodes.size() == 0) {
-            return Result.ok();
-        }
-
-        // 检查并添加缺失的星期几
-        for (String day : DAYS_OF_WEEK) {
-            if (!chartsDataNodes.stream().anyMatch(e -> day.equals(e.getName()))) {
-                ChartsDataNode newDay = new ChartsDataNode();
-                newDay.setName(day);
-                newDay.setValue(BigDecimal.ZERO);
-                chartsDataNodes.add(newDay);
-            }
-        }
-
-        // 确保结果按周一到周日的顺序排列
-        chartsDataNodes.sort(Comparator.comparing(e -> DAYS_OF_WEEK.indexOf(e.getName())));
-        return Result.ok(chartsDataNodes);
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(6);
+        List<String> orderedDays = orderedDayNames(startDate);
+        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryWeekly(
+            activityId,
+            startDate.atStartOfDay(),
+            today.plusDays(1).atStartOfDay()
+        );
+        return Result.ok(completeWeek(chartsDataNodes, orderedDays));
     }
 
     private static void getInfo(String activityId) {
@@ -101,25 +100,15 @@ public class ChartsController {
     @GetMapping("/weekly/income/{activityId}")
     Result getWeeklyChartsIncome(@PathVariable("activityId") String activityId) {
         getInfo(activityId);
-        List<String> DAYS_OF_WEEK = daysOfWeek();
-
-        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryWeeklyIncome(activityId);
-        if (chartsDataNodes.isEmpty()) {
-            return Result.ok();
-        }
-        // 检查并添加缺失的星期几
-        for (String day : DAYS_OF_WEEK) {
-            if (!chartsDataNodes.stream().anyMatch(e -> day.equals(e.getName()))) {
-                ChartsDataNode newDay = new ChartsDataNode();
-                newDay.setName(day);
-                newDay.setValue(BigDecimal.ZERO);
-                chartsDataNodes.add(newDay);
-            }
-        }
-
-        // 确保结果按周一到周日的顺序排列
-        chartsDataNodes.sort(Comparator.comparing(e -> DAYS_OF_WEEK.indexOf(e.getName())));
-        return Result.ok(chartsDataNodes);
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(6);
+        List<String> orderedDays = orderedDayNames(startDate);
+        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryWeeklyIncome(
+            activityId,
+            startDate.atStartOfDay(),
+            today.plusDays(1).atStartOfDay()
+        );
+        return Result.ok(completeWeek(chartsDataNodes, orderedDays));
     }
 
     @Log
@@ -129,7 +118,13 @@ public class ChartsController {
     Result getWeeklyChartsGroupByType(@PathVariable("activityId") String activityId) {
         getInfo(activityId);
 
-        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryGroupByType(activityId);
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(6);
+        List<ChartsDataNode> chartsDataNodes = chartsMapper.queryGroupByType(
+            activityId,
+            startDate.atStartOfDay(),
+            today.plusDays(1).atStartOfDay()
+        );
 
         return Result.ok(chartsDataNodes);
     }
@@ -146,18 +141,14 @@ public class ChartsController {
         }
 
         getInfo(activityId);
-        List<ChartsDataNode> data = new ArrayList<>(chartsMapper.queryLastWeek(activityId));
-        List<String> days = Arrays.asList("周一", "周二", "周三", "周四", "周五", "周六", "周日");
-        for (String day : days) {
-            if (data.stream().noneMatch(item -> day.equals(item.getName()))) {
-                ChartsDataNode missing = new ChartsDataNode();
-                missing.setName(day);
-                missing.setValue(BigDecimal.ZERO);
-                data.add(missing);
-            }
-        }
-        data.sort(Comparator.comparing(item -> days.indexOf(item.getName())));
-        return Result.ok(data);
+        LocalDate today = LocalDate.now();
+        LocalDate startDate = today.minusDays(13);
+        List<ChartsDataNode> data = chartsMapper.queryLastWeek(
+            activityId,
+            startDate.atStartOfDay(),
+            today.minusDays(6).atStartOfDay()
+        );
+        return Result.ok(completeWeek(data, orderedDayNames(startDate)));
     }
 
     @Authorization

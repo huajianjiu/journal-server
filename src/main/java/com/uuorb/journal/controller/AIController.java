@@ -1,6 +1,5 @@
 package com.uuorb.journal.controller;
 
-import cn.hutool.core.date.DateTime;
 import com.huaban.analysis.jieba.JiebaSegmenter;
 import com.huaban.analysis.jieba.SegToken;
 import com.uuorb.journal.annotation.Authorization;
@@ -38,6 +37,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -117,40 +117,50 @@ public class AIController {
     @Log
     @Authorization
     @GetMapping("/format")
-    Result<Expense> format(@RequestParam String sentence, @RequestParam String activityId, @UserId String userId) {
+    Result<List<Expense>> format(
+        @RequestParam String sentence,
+        @RequestParam String activityId,
+        @UserId String userId
+    ) {
         log.info("==> 结构化:{} ", sentence);
 
         if (!hasQueryPermission(activityId, userId)) {
             return Result.error(NOT_OWN_RESOURCE);
         }
 
-        Expense expense = deepSeekService.formatExpense(sentence);
+        List<Expense> expenses = deepSeekService.formatExpenses(sentence);
 
-        if (expense == null) {
+        if (expenses == null || expenses.isEmpty()) {
             log.error("结构化失败：{}", sentence);
             return Result.error(AI_FORMAT_ERROR);
         }
-        if (!isValidExpense(expense)) {
+        if (!expenses.stream().allMatch(this::isValidExpense)) {
             log.warn("结构化结果不是有效账单，转入对话兜底");
             return Result.error(AI_FORMAT_ERROR);
         }
 
-        // 填充前端所需的参数
-        expense.setActivityId(activityId);
-        expense.setUserId(userId);
-        expense.setCreateTime(new DateTime());
-        expense.setUpdateTime(new DateTime());
+        // 每笔保留模型识别出的实际发生时间；只有确实没有时间时才使用当前时间。
+        Date now = new Date();
+        for (Expense expense : expenses) {
+            expense.setActivityId(activityId);
+            expense.setUserId(userId);
+            if (expense.getExpenseTime() == null) {
+                expense.setExpenseTime(now);
+            }
+            expense.setCreateTime(now);
+            expense.setUpdateTime(now);
+        }
 
-        // 插入DB：同步执行，失败必须让前端知道，不能像之前那样异步静默失败却显示记账成功
+        // 同步整批入库：任一失败则整批回滚，避免部分记账却提示成功。
         try {
-            expenseService.insertExpenseAndCalcRemainingBudget(expense);
+            expenseService.insertExpensesAndCalcRemainingBudget(expenses);
         } catch (Exception e) {
             log.error("结构化记账入库失败: activityId={}, userId={}, sentence={}",
                 activityId, userId, sentence, e);
             return Result.error(AI_FORMAT_ERROR);
         }
 
-        return Result.ok(expense);
+        return Result.ok(expenses);
     }
 
     private boolean isValidExpense(Expense expense) {

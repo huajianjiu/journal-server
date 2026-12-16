@@ -9,6 +9,7 @@ import com.uuorb.journal.model.Expense;
 import com.uuorb.journal.util.IDUtil;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -53,12 +54,27 @@ public class ExpenseService {
         return expenseMapper.queryById(expenseId);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void insertExpenseAndCalcRemainingBudget(Expense expense) {
-        expense.setExpenseId(IDUtil.expenseId());
-        // 入库
-        expenseMapper.insert(expense);
-        // 计算剩余预算
+        insertExpense(expense);
         activityService.refreshActivityRemainingBudget(expense.getActivityId());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void insertExpensesAndCalcRemainingBudget(List<Expense> expenses) {
+        if (expenses == null || expenses.isEmpty()) {
+            return;
+        }
+        for (Expense expense : expenses) {
+            insertExpense(expense);
+        }
+        // 同一批账单一次刷新预算，且任一插入失败时整批回滚。
+        activityService.refreshActivityRemainingBudget(expenses.get(0).getActivityId());
+    }
+
+    private void insertExpense(Expense expense) {
+        expense.setExpenseId(IDUtil.expenseId());
+        expenseMapper.insert(expense);
     }
 
     public void update(Expense expense) {

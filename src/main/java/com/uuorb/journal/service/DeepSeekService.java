@@ -1,9 +1,10 @@
 package com.uuorb.journal.service;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.date.LocalDateTimeUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.uuorb.journal.model.AIConfig;
 import com.uuorb.journal.model.EngelExpense;
 import com.uuorb.journal.model.Expense;
@@ -17,7 +18,9 @@ import org.springframework.stereotype.Service;
 
 import java.io.OutputStream;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,15 +42,18 @@ public class DeepSeekService implements AiService {
     @Value("${deepseek.model:deepseek-flash}")
     String model;
 
+    private static final DateTimeFormatter FORMAT_TIME_FORMATTER =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     /**
      * 注意：示例必须是合法 JSON（双引号、HH 为 24 小时制）。
      * 原实现里的示例是 {type:'交通'} 这种单引号写法，会诱导模型输出非法 JSON。
      */
     static final String FORMAT_PROMPT = "你是记账格式化机器人，只输出一个 JSON 对象，不要输出解释、不要用代码块包裹。"
-        + "JSON 结构：{\"type\":\"string\",\"price\":0.0,\"label\":\"string\",\"positive\":0,\"expenseTime\":\"yyyy-MM-dd HH:mm:ss\"}。"
-        + "positive 为 0 表示支出，1 表示收入；未提及时间时 expenseTime 取当前时间。"
-        + "例：用户说「昨天从烟台打车到蓬莱176」，返回 "
-        + "{\"type\":\"交通\",\"price\":176.00,\"label\":\"打车从烟台到蓬莱\",\"positive\":0,\"expenseTime\":\"2025-05-11 12:00:00\"}。"
+        + "JSON 结构：{\"expenses\":[{\"type\":\"string\",\"price\":0.0,\"label\":\"string\",\"positive\":0,\"expenseTime\":\"yyyy-MM-dd HH:mm:ss\"}]}。"
+        + "expenses 必须始终是数组。用户一句话提到多笔相互独立的支出或收入时，必须逐笔拆分，不要合并金额，也不要只保留第一笔；只有一笔时数组中也只放一个元素；没有任何账单时返回 {\"expenses\":[]}。"
+        + "positive 为 0 表示支出，1 表示收入。"
+        + "expenseTime 必须是每笔账实际发生的时间，不是记账或发送消息的时间。根据当前时间准确换算“昨天”“前天”“两天前”“上周五”等相对日期；如果用户说今天补记，但账单实际发生在前天或昨天，必须使用实际发生日期，不能使用记录当天。只提到日期而未提具体时刻时，可以沿用当前时分秒；只有完全无法判断发生日期时才使用当前时间。"
         + "label 保持原意但更易读，尽量从列表中选择：美食,服装,捐赠,娱乐,燃料,房租,投资,宠物,化妆品,药品,电话费,购物,烟酒,学习,旅游,交通,其他,工资,红包,转账";
 
     static final String PRAISE_DEFAULT_PROMPT = "你是个夸夸机器人，你的角色是女儿，称呼我为爸爸，你的性格是活泼开朗。我会跟你说我的花销，你给我回应。字数在10-30左右";
@@ -69,19 +75,57 @@ public class DeepSeekService implements AiService {
         + "如果用户要求查账、改账、删账、转账或其他高风险操作，请提醒用户前往对应页面完成。";
 
     @Override
-    public Expense formatExpense(String naturalSentence) {
-        String now = LocalDateTimeUtil.formatNormal(LocalDateTime.now());
+    public List<Expense> formatExpenses(String naturalSentence) {
+        LocalDateTime now = LocalDateTime.now();
         List<ChatMessage> messages = CollUtil.newArrayList(
-            new ChatMessage(RoleEnum.system.name(), FORMAT_PROMPT + "现在时间是: " + now),
+            new ChatMessage(RoleEnum.system.name(), buildFormatPrompt(now)),
             new ChatMessage(RoleEnum.user.name(), naturalSentence));
 
         try {
             ChatMessage chat = deepSeekUtils.chat(model, messages, true);
-            return JSON.parseObject(chat.getContent(), Expense.class);
+            return parseExpenses(chat.getContent());
         } catch (Exception e) {
             log.error("记账结构化失败: {}, {}", naturalSentence, e.getMessage());
-            return null;
+            return Collections.emptyList();
         }
+    }
+
+    static String buildFormatPrompt(LocalDateTime now) {
+        String nowText = now.format(FORMAT_TIME_FORMATTER);
+        return FORMAT_PROMPT
+            + "例：当前时间为 " + nowText
+            + "，用户说「前天早餐15，昨天打车32，今天咖啡20」，返回 "
+            + "{\"expenses\":["
+            + "{\"type\":\"美食\",\"price\":15.00,\"label\":\"早餐\",\"positive\":0,\"expenseTime\":\""
+            + now.minusDays(2).format(FORMAT_TIME_FORMATTER) + "\"},"
+            + "{\"type\":\"交通\",\"price\":32.00,\"label\":\"打车\",\"positive\":0,\"expenseTime\":\""
+            + now.minusDays(1).format(FORMAT_TIME_FORMATTER) + "\"},"
+            + "{\"type\":\"美食\",\"price\":20.00,\"label\":\"咖啡\",\"positive\":0,\"expenseTime\":\""
+            + nowText + "\"}"
+            + "]}。现在时间是: " + nowText;
+    }
+
+    static List<Expense> parseExpenses(String content) {
+        if (StrUtil.isBlank(content)) {
+            return Collections.emptyList();
+        }
+        Object parsed = JSON.parse(content);
+        if (parsed instanceof JSONArray expenses) {
+            return JSON.parseArray(JSON.toJSONString(expenses), Expense.class);
+        }
+        if (parsed instanceof JSONObject object) {
+            if (object.containsKey("expenses")) {
+                JSONArray expenses = object.getJSONArray("expenses");
+                if (expenses == null) {
+                    return Collections.emptyList();
+                }
+                return JSON.parseArray(JSON.toJSONString(expenses), Expense.class);
+            }
+            // 兼容模型忽略数组要求、直接返回单笔对象的输出。
+            Expense expense = JSON.parseObject(JSON.toJSONString(object), Expense.class);
+            return expense == null ? Collections.emptyList() : List.of(expense);
+        }
+        return Collections.emptyList();
     }
 
     @Override

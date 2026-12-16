@@ -4,7 +4,7 @@
     <select id="queryWeekly" resultType="com.uuorb.journal.controller.vo.ChartsDataNode">
         SELECT day_name AS NAME, IFNULL(SUM(price), 0) AS VALUE
         FROM (
-            SELECT CASE DAYOFWEEK(create_time)
+            SELECT CASE DAYOFWEEK(COALESCE(expense_time, create_time))
                        WHEN 2 THEN '周一'
                        WHEN 3 THEN '周二'
                        WHEN 4 THEN '周三'
@@ -13,12 +13,13 @@
                        WHEN 7 THEN '周六'
                        WHEN 1 THEN '周日'
                        END AS day_name,
-                   DAYOFWEEK(create_time) AS day_order,
+                   DAYOFWEEK(COALESCE(expense_time, create_time)) AS day_order,
                    price
             FROM expense
             WHERE activity_id = #{activityId}
-              AND create_time >= DATE_SUB(NOW(), INTERVAL 1 WEEK)
               AND positive = 0
+              AND COALESCE(expense_time, create_time) &gt;= #{startTime}
+              AND COALESCE(expense_time, create_time) &lt; #{endTime}
         ) weekly
         GROUP BY day_order, day_name
         ORDER BY day_order
@@ -27,7 +28,7 @@
     <select id="queryWeeklyIncome" resultType="com.uuorb.journal.controller.vo.ChartsDataNode">
         SELECT day_name AS NAME, IFNULL(SUM(price), 0) AS VALUE
         FROM (
-            SELECT CASE DAYOFWEEK(create_time)
+            SELECT CASE DAYOFWEEK(COALESCE(expense_time, create_time))
                        WHEN 2 THEN '周一'
                        WHEN 3 THEN '周二'
                        WHEN 4 THEN '周三'
@@ -36,12 +37,13 @@
                        WHEN 7 THEN '周六'
                        WHEN 1 THEN '周日'
                        END AS day_name,
-                   DAYOFWEEK(create_time) AS day_order,
+                   DAYOFWEEK(COALESCE(expense_time, create_time)) AS day_order,
                    price
             FROM expense
             WHERE activity_id = #{activityId}
-              AND create_time >= DATE_SUB(NOW(), INTERVAL 1 WEEK)
               AND positive = 1
+              AND COALESCE(expense_time, create_time) &gt;= #{startTime}
+              AND COALESCE(expense_time, create_time) &lt; #{endTime}
         ) weekly_income
         GROUP BY day_order, day_name
         ORDER BY day_order
@@ -53,16 +55,16 @@
                SUM(price) AS VALUE
         FROM expense
         WHERE activity_id = #{activityId}
-          AND create_time >= DATE_SUB(NOW(), INTERVAL 1 WEEK)
-        AND positive = 0
+          AND positive = 0
+          AND COALESCE(expense_time, create_time) &gt;= #{startTime}
+          AND COALESCE(expense_time, create_time) &lt; #{endTime}
         GROUP BY type
-#         ORDER BY DAYOFWEEK(create_time);
     </select>
 
     <select id="queryLastWeek" resultType="com.uuorb.journal.controller.vo.ChartsDataNode">
         SELECT day_name AS NAME, IFNULL(SUM(price), 0) AS VALUE
         FROM (
-            SELECT CASE DAYOFWEEK(create_time)
+            SELECT CASE DAYOFWEEK(COALESCE(expense_time, create_time))
                        WHEN 2 THEN '周一'
                        WHEN 3 THEN '周二'
                        WHEN 4 THEN '周三'
@@ -71,13 +73,13 @@
                        WHEN 7 THEN '周六'
                        WHEN 1 THEN '周日'
                        END AS day_name,
-                   DAYOFWEEK(create_time) AS day_order,
+                   DAYOFWEEK(COALESCE(expense_time, create_time)) AS day_order,
                    price
             FROM expense
             WHERE activity_id = #{activityId}
-              AND create_time >= DATE_SUB(DATE_SUB(NOW(), INTERVAL 1 WEEK), INTERVAL 1 WEEK)
-              AND create_time &lt; DATE_SUB(NOW(), INTERVAL 1 WEEK)
               AND positive = 0
+              AND COALESCE(expense_time, create_time) &gt;= #{startTime}
+              AND COALESCE(expense_time, create_time) &lt; #{endTime}
         ) last_week
         GROUP BY day_order, day_name
         ORDER BY day_order
